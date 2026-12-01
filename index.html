@@ -27,19 +27,22 @@
         <p class="panel-kicker">Duelo por turnos · protótipo</p>
         <h2>A mata precisa de você.</h2>
         <p>Prepare suas fontes de energia e conduza seus bichos pelo campo de batalha.</p>
-        <ul class="rule-list">
-          <li>Os dois invocadores começam com 20 pontos de Equilíbrio. Cada lado joga em turnos, com fases de compra, energia, ação e combate.</li>
-          <li>Compre uma carta no início do turno e outra após jogar cada carta. A mão comporta até cinco; se estiver cheia, descarte uma para receber a nova. Se não puder comprar do baralho, você perde.</li>
-          <li>Baixe cartas de Energia durante suas fases principais. Elas produzem energia de um bioma — Amazônia, Mata Atlântica, Caatinga, Cerrado, Pantanal ou Pampa — e recarregam com o tempo. Energia Natural é um custo genérico pago com qualquer energia.</li>
-          <li>Criaturas recém-invocadas entram viradas e só começam a marchar depois de alguns instantes; as criaturas continuam se movendo em tempo real durante os turnos.</li>
-          <li>Selecione uma criatura sua e clique numa rival para interceptar, ou num espaço vazio para movê-la e mantê-la naquela posição.</li>
-          <li>Durante a defesa, selecione a criatura rival e depois uma sua para tentar bloquear.</li>
-          <li>Criaturas voadoras só podem ser bloqueadas por outras com Voar ou Alcance. Muralhas ficam paradas e servem como bloqueadoras.</li>
-          <li>Selecione uma criatura com Regeneração e use “Ativar regeneração” antes que ela sofra dano letal.</li>
-          <li>Ao atingir o refúgio inimigo, a criatura causa dano, volta para perto do invocador e fica virada até o próximo turno.</li>
-          <li>Quando duas criaturas se encontram, elas permanecem lutando no campo até o turno virar; só então o dano é resolvido e as sobreviventes ficam viradas no local.</li>
-          <li>Acessórios vegetais podem ser ligados a criaturas aliadas; efeitos imediatos atingem o alvo indicado e Fenômenos temporários alteram o campo durante sua duração.</li>
-        </ul>
+        <ol class="rule-list">
+          <li><strong>Proteja o Equilíbrio:</strong> ambos começam com 20. Reduza o rival a zero para vencer.</li>
+          <li><strong>Conquiste Energia:</strong> jogue fontes nas fases principais e use sua recarga para invocar cartas.</li>
+          <li><strong>Ative suas criaturas:</strong> compre cartas, selecione bichos e dê ordens de movimento ou interceptação no combate.</li>
+          <li><strong>Não deixe o baralho acabar:</strong> não poder comprar uma carta encerra a partida.</li>
+        </ol>
+        <details class="rules-details">
+          <summary>Ver regras completas</summary>
+          <ul>
+            <li>Compre uma carta no início do turno e outra após jogar cada carta. A mão comporta até cinco; se estiver cheia, descarte uma.</li>
+            <li>Energia Natural é um custo genérico pago com qualquer Energia dos seis biomas.</li>
+            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. Muralhas ficam paradas.</li>
+            <li>Crie ordens de bloqueio ao atacar ou defendê-las contra o computador.</li>
+            <li>Ao atingir um refúgio, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
+          </ul>
+        </details>
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
         <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
       </div>

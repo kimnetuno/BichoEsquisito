@@ -20,9 +20,9 @@ function createEnergyPool() {
   return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
 }
 
-function shuffle(cards) {
+function shuffle(cards, random) {
   for (let index = cards.length - 1; index > 0; index -= 1) {
-    const otherIndex = Math.floor(Math.random() * (index + 1));
+    const otherIndex = Math.floor(random() * (index + 1));
     [cards[index], cards[otherIndex]] = [cards[otherIndex], cards[index]];
   }
   return cards;
@@ -66,15 +66,15 @@ function getDominantDeckBiome(deck) {
   return bestBiome;
 }
 
-function createPlayer(id, name, deckIds = STARTER_DECK) {
+function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random) {
   if (deckIds.length < MIN_DECK_SIZE) {
     throw new Error(`O baralho precisa ter pelo menos ${MIN_DECK_SIZE} cartas.`);
   }
   const deck = shuffle(deckIds.map((cardId, index) => {
     const template = CARDS_BY_ID.get(cardId);
     if (!template) throw new Error(`Carta não encontrada no catálogo: ${cardId}.`);
-    return createCard(template, `${id}-${cardId}-${index}-${Math.random().toString(36).slice(2, 8)}`);
-  }));
+    return createCard(template, `${id}-${cardId}-${index}-${random().toString(36).slice(2, 8)}`);
+  }), random);
 
   guaranteeOpeningCards(deck);
   const startingBiome = getDominantDeckBiome(deck);
@@ -195,9 +195,10 @@ function isWall(creature) {
 }
 
 export class GameEngine {
-  constructor({ onUpdate = () => {}, onEffect = () => {} } = {}) {
+  constructor({ onUpdate = () => {}, onEffect = () => {}, random = Math.random } = {}) {
     this.onUpdate = onUpdate;
     this.onEffect = onEffect;
+    this.random = random;
     this.state = null;
     this.timers = new Set();
     this.pausedActions = [];
@@ -278,8 +279,8 @@ export class GameEngine {
 
   startGame({ playerDeck = STARTER_DECK, computerDeck = STARTER_DECK } = {}) {
     this.cancelScheduledActions();
-    const player = createPlayer("player", "Você", playerDeck);
-    const computer = createPlayer("computer", "Computador", computerDeck);
+    const player = createPlayer("player", "Você", playerDeck, this.random);
+    const computer = createPlayer("computer", "Computador", computerDeck, this.random);
     this.dealOpeningHand(player);
     this.dealOpeningHand(computer);
     this.state = {
@@ -827,12 +828,39 @@ export class GameEngine {
 
   confirmAttackers() {
     if (!this.state || this.state.paused || this.state.phase !== "attackers" || this.state.activeSide !== "player") return;
+    this.assignComputerDefenders();
     this.state.attackers = [];
     this.state.selectedAttackers = [];
     this.state.selectedCreatureId = null;
     this.state.phase = "second-main";
     this.state.message = "As ordens de combate foram concluídas. As criaturas continuam avançando em tempo real.";
     this.emit();
+  }
+
+  assignComputerDefenders() {
+    if (!this.state) return;
+    const computer = this.getPlayer("computer");
+    const player = this.getPlayer("player");
+    const playerThreats = player.creatures
+      .filter((creature) => !creature.tapped && !creature.engagedWithUid)
+      .sort((left, right) =>
+        (right.attack + right.currentDefense) - (left.attack + left.currentDefense));
+    const availableDefenders = computer.creatures
+      .filter((creature) =>
+        !creature.tapped
+        && !creature.engagedWithUid
+        && !isWall(creature));
+
+    playerThreats.forEach((attacker) => {
+      const defender = availableDefenders.find((creature) =>
+        canEngage(creature, attacker)
+        && !Object.values(this.state.blocks).includes(creature.uid));
+      if (!defender) return;
+      this.state.blocks[attacker.uid] = defender.uid;
+      defender.holdPosition = false;
+      this.setCreatureTarget(defender, attacker.x, attacker.y, attacker.uid);
+    });
+    this.refreshCombatAnimation();
   }
 
   selectAttackerToBlock(uid) {

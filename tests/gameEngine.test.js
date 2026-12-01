@@ -1127,3 +1127,50 @@ test("WorldMap retorna cidades conectadas com id e valida viagem sem localStorag
   map.selectCity(connected[0].id);
   assert.equal(map.getState().selectedCity.id, connected[0].id);
 });
+
+test("RNG controlável reproduz embaralhamento e criação de cartas", () => {
+  const first = new GameEngine({ random: () => 0.25 });
+  const second = new GameEngine({ random: () => 0.25 });
+
+  first.startGame();
+  second.startGame();
+
+  const firstDeck = first.getPlayer("player").deck.map((card) => card.uid);
+  const secondDeck = second.getPlayer("player").deck.map((card) => card.uid);
+  assert.deepEqual(firstDeck, secondDeck);
+  first.cancelScheduledActions();
+  second.cancelScheduledActions();
+});
+
+test("a IA atribui defensores disponíveis contra ameaças do jogador", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const playerAttacker = makeCard("player-threat", {
+    owner: "player",
+    attack: 4,
+    defense: 3,
+    currentDefense: 3,
+    x: 700,
+    y: 250
+  });
+  const computerDefender = makeCard("computer-defender", {
+    owner: "computer",
+    attack: 3,
+    defense: 4,
+    currentDefense: 4,
+    x: 420,
+    y: 250
+  });
+  engine.getPlayer("player").creatures = [playerAttacker];
+  engine.getPlayer("computer").creatures = [computerDefender];
+  engine.state.activeSide = "player";
+  engine.state.phase = "attackers";
+  engine.state.blocks = {};
+
+  engine.confirmAttackers();
+
+  assert.equal(engine.state.blocks[playerAttacker.uid], computerDefender.uid);
+  assert.equal(computerDefender.combatTargetUid, playerAttacker.uid);
+  assert.equal(computerDefender.holdPosition, false);
+  engine.cancelScheduledActions();
+});

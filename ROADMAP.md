@@ -49,7 +49,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Interface em HTML/CSS/JavaScript, com Phaser para a apresentação do campo.
 - Servidor local para executar o jogo durante o desenvolvimento.
 - Suíte automatizada cobrindo o motor de regras, o catálogo/mapa e o motor em tempo real:
-  **55 testes passaram** na última execução.
+  **57 testes passaram** na última execução.
 - Recuperação do Git concluída: `master` está ativo no checkpoint correspondente aos
   arquivos atuais; o histórico anterior está preservado em
   `recovery/history-before-2026-12-01`.
@@ -99,11 +99,11 @@ a branch estável.
 
 **Prioridade:** P0 · **Estimativa:** 1–2 sprints
 
-- [ ] Fazer o primeiro minuto de jogo ensinar o essencial: objetivo, energia,
+- [x] Fazer o primeiro minuto de jogo ensinar o essencial: objetivo, energia,
   invocação e como vencer.
 - [ ] Revisar transições de turno/fase, seleção de alvo, bloqueio, pausa, reinício e
   vitória/derrota usando sessões completas de jogo, não só testes unitários.
-- [ ] Revisar as decisões do computador e evitar comportamentos que pareçam aleatórios
+- [x] Revisar as decisões do computador e evitar comportamentos que pareçam aleatórios
   ou injustos; manter partidas reproduzíveis nos testes com RNG controlável.
 - [ ] Fazer playtests curtos, registrar onde jogadores ficam confusos e ajustar regras
   e interface antes de adicionar sistemas novos.
