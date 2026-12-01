@@ -1,2 +1,2 @@
 # BichoEsquisito
-Jogo de cartastipo Magic
+Jogo de cartas tipo Magic
