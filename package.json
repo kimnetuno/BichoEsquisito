@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node servidor.js",
+    "build:pages": "node scripts/build-pages.js",
     "test": "node --test"
   },
   "dependencies": {

@@ -29,7 +29,10 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const requestedPath = path.resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
+  const localPathname = pathname === "/vendor/phaser.min.js"
+    ? "/node_modules/phaser/dist/phaser.min.js"
+    : pathname;
+  const requestedPath = path.resolve(root, `.${localPathname === "/" ? "/index.html" : localPathname}`);
   if (requestedPath !== root && !requestedPath.startsWith(`${root}${path.sep}`)) {
     response.writeHead(403);
     response.end("Acesso negado.");

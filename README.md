@@ -26,6 +26,12 @@ npm ci
   ```bash
   npm test
   ```
+* **Gerar os arquivos estáticos para publicar:**
+  ```bash
+  npm run build:pages
+  ```
+  O resultado fica em `dist/` (ignorado pelo Git). O build inclui o Phaser necessário
+  para a página sem versionar `node_modules/`.
 
 ## Estrutura do projeto
 
@@ -81,11 +87,19 @@ npm ci
 
 ## Fluxo de trabalho Git
 
-* **Branch estável:** `main` (atualmente `master` neste repositório até a renomeação/migração pós-estabilização; o histórico legado está preservado em `recovery/history-before-2026-12-01`).
+* **Branch estável:** `main`.
 * **Branches de tarefa:** criar branches curtas por entrega a partir da branch estável (ex.: `feat/novos-bichos-pantanal`, `fix/ia-bloqueio`).
-* **Revisão antes de integrar:** rodar `npm test` e validar a partida no navegador antes de fazer merge para a branch estável.
+* **Revisão antes de integrar:** abrir pull request para `main`; a ação de CI executa `npm ci`, `npm test` e valida o build estático.
 * **Releases:** marcar versões entregáveis com tags semânticas (ex.: `v0.1.0-vertical-slice`).
 * **Controle de versão:** `node_modules/` não deve ser versionado (ignorado via `.gitignore`); manter `package-lock.json` atualizado para garantir `npm ci` reproduzível.
+
+## Publicação de playtest
+
+O workflow `.github/workflows/pages.yml` publica automaticamente a versão web no
+GitHub Pages após cada atualização de `main`. O URL fica disponível na aba
+**Settings → Pages** e na execução concluída do workflow **Deploy playtest to GitHub
+Pages**. Pull requests e branches de tarefa são validados pelo workflow de CI, mas
+não alteram a versão pública de teste.
 
 ## Política de conteúdo e dependências
 
