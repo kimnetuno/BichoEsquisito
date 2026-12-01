@@ -1,4 +1,4 @@
-import { BIOMES, CARD_DATA, ENERGY_CARD_TYPE, ENERGY_KEYS, MIN_DECK_SIZE, STARTER_DECK } from "./cards.js";
+import { BIOMES, CARDS_BY_ID, ENERGY_CARD_TYPE, ENERGY_KEYS, MIN_DECK_SIZE, STARTER_DECK, normalizeCard } from "./cards.js";
 import { canPay, spendEnergy } from "./energy.js";
 
 const OPENING_HAND_SIZE = 5;
@@ -29,13 +29,12 @@ function shuffle(cards) {
 }
 
 function createCard(template, uid) {
+  const normalized = normalizeCard(template);
   return {
-    ...template,
+    ...normalized,
     uid,
-    cost: { ...template.cost },
-    abilities: [...template.abilities],
     accessories: [],
-    currentDefense: template.defense,
+    currentDefense: normalized.defense,
     shield: 0,
     canAttack: false,
     tapped: false,
@@ -49,18 +48,36 @@ function createCard(template, uid) {
   };
 }
 
-function createPlayer(id, name) {
-  if (STARTER_DECK.length < MIN_DECK_SIZE) {
+function getDominantDeckBiome(deck) {
+  const counts = new Map();
+  deck.forEach((card) => {
+    if (card.type === ENERGY_CARD_TYPE && card.produces) {
+      counts.set(card.produces, (counts.get(card.produces) || 0) + 1);
+    }
+  });
+  let bestBiome = "amazonia";
+  let bestCount = -1;
+  counts.forEach((count, biome) => {
+    if (count > bestCount) {
+      bestBiome = biome;
+      bestCount = count;
+    }
+  });
+  return bestBiome;
+}
+
+function createPlayer(id, name, deckIds = STARTER_DECK) {
+  if (deckIds.length < MIN_DECK_SIZE) {
     throw new Error(`O baralho precisa ter pelo menos ${MIN_DECK_SIZE} cartas.`);
   }
-  const cardsById = new Map(CARD_DATA.map((card) => [card.id, card]));
-  const deck = shuffle(STARTER_DECK.map((cardId, index) => {
-    const template = cardsById.get(cardId);
-    if (!template) throw new Error(`Carta não encontrada no conjunto inicial: ${cardId}.`);
+  const deck = shuffle(deckIds.map((cardId, index) => {
+    const template = CARDS_BY_ID.get(cardId);
+    if (!template) throw new Error(`Carta não encontrada no catálogo: ${cardId}.`);
     return createCard(template, `${id}-${cardId}-${index}-${Math.random().toString(36).slice(2, 8)}`);
   }));
 
   guaranteeOpeningCards(deck);
+  const startingBiome = getDominantDeckBiome(deck);
   return {
     id,
     name,
@@ -70,14 +87,23 @@ function createPlayer(id, name) {
     creatures: [],
     energySources: [],
     graveyard: [],
-    sources: { ...createEnergyPool(), amazonia: 1 },
-    energy: { ...createEnergyPool(), amazonia: 1 },
+    sources: { ...createEnergyPool(), [startingBiome]: 1 },
+    energy: { ...createEnergyPool(), [startingBiome]: 1 },
     energyProgress: createEnergyPool(),
     sourceCooldownIn: 0,
     drawIn: 0,
     pendingDraws: 0,
     lostByDeck: false
   };
+}
+
+function isPlayableStarterPair(energyCard, creature) {
+  return energyCard.type === ENERGY_CARD_TYPE
+    && Boolean(energyCard.produces)
+    && creature.type === "Criatura"
+    && creature.biomes.includes(energyCard.produces)
+    && (creature.cost.generic || 0) <= 1
+    && (creature.cost[energyCard.produces] || 0) <= 1;
 }
 
 function guaranteeOpeningCards(deck) {
@@ -99,32 +125,14 @@ function guaranteeOpeningCards(deck) {
   });
 
   const hasPlayablePair = deck.slice(openingStart).some((energyCard) =>
-    energyCard.type === ENERGY_CARD_TYPE
-    && energyCard.produces
-    && deck.slice(openingStart).some((creature) =>
-      creature.type === "Criatura"
-      && creature.biomes.includes(energyCard.produces)
-      && creature.cost.generic <= 1
-      && creature.cost[energyCard.produces] <= 1
-    )
+    deck.slice(openingStart).some((creature) => isPlayableStarterPair(energyCard, creature))
   );
   if (hasPlayablePair) return;
 
   const energyCard = deck.find((card) =>
-    card.type === ENERGY_CARD_TYPE
-    && deck.some((creature) =>
-      creature.type === "Criatura"
-      && creature.biomes.includes(card.produces)
-      && creature.cost.generic <= 1
-      && creature.cost[card.produces] <= 1
-    )
+    deck.some((creature) => isPlayableStarterPair(card, creature))
   );
-  const creatureCard = energyCard && deck.find((card) =>
-    card.type === "Criatura"
-    && card.biomes.includes(energyCard.produces)
-    && card.cost.generic <= 1
-    && card.cost[energyCard.produces] <= 1
-  );
+  const creatureCard = energyCard && deck.find((card) => isPlayableStarterPair(energyCard, card));
 
   if (!energyCard || !creatureCard) {
     throw new Error("Não foi possível preparar uma criatura e sua fonte de energia inicial.");
@@ -206,7 +214,7 @@ export class GameEngine {
     }
 
     action.dueAt = Date.now() + action.remaining;
-    action.timer = window.setTimeout(() => {
+    action.timer = globalThis.setTimeout(() => {
       this.timers.delete(action);
       action.timer = null;
       action.remaining = 0;
@@ -216,7 +224,7 @@ export class GameEngine {
   }
 
   cancelScheduledActions() {
-    this.timers.forEach((action) => window.clearTimeout(action.timer));
+    this.timers.forEach((action) => globalThis.clearTimeout(action.timer));
     this.timers.clear();
     this.pausedActions = [];
   }
@@ -227,7 +235,7 @@ export class GameEngine {
     this.state.paused = !this.state.paused;
     if (this.state.paused) {
       this.timers.forEach((action) => {
-        window.clearTimeout(action.timer);
+        globalThis.clearTimeout(action.timer);
         action.remaining = Math.max(0, action.dueAt - Date.now());
         action.timer = null;
         this.pausedActions.push(action);
@@ -268,10 +276,10 @@ export class GameEngine {
     }
   }
 
-  startGame() {
+  startGame({ playerDeck = STARTER_DECK, computerDeck = STARTER_DECK } = {}) {
     this.cancelScheduledActions();
-    const player = createPlayer("player", "Você");
-    const computer = createPlayer("computer", "Computador");
+    const player = createPlayer("player", "Você", playerDeck);
+    const computer = createPlayer("computer", "Computador", computerDeck);
     this.dealOpeningHand(player);
     this.dealOpeningHand(computer);
     this.state = {
@@ -444,7 +452,7 @@ export class GameEngine {
     if (!canPay(player, card.cost)) return false;
     if (card.target === "ally") return player.creatures.length > 0;
     if (card.target === "enemy") return this.getPlayer("computer").creatures.length > 0;
-    if (card.type === "Fenômeno") {
+    if (card.type === "Fenômeno" && card.durationMs > 0) {
       return !this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id);
     }
     return false;
@@ -1239,30 +1247,54 @@ export class GameEngine {
       }
       const eventStart = events.length;
 
+      const blocksValues = Object.values(this.state.blocks || {});
+      const isBlocking = (creature, opponent) =>
+        isWall(creature)
+        || blocksValues.includes(creature.uid)
+        || creature.holdPosition
+        || (!blocksValues.includes(opponent.uid)
+          && !isWall(opponent)
+          && !opponent.holdPosition
+          && creature.owner !== this.state.activeSide);
+
+      const playerBlocking = isBlocking(playerCreature, computerCreature);
+      const computerBlocking = isBlocking(computerCreature, playerCreature);
+      const playerAttacking = !isWall(playerCreature) && !playerBlocking;
+      const computerAttacking = !isWall(computerCreature) && !computerBlocking;
+
       const playerCanHit = canEngage(playerCreature, computerCreature);
       const computerCanHit = canEngage(computerCreature, playerCreature);
-      const playerAttack = playerCanHit
+      const playerBaseAttack = playerCanHit
         ? getAttackValue(
           playerCreature,
           player.creatures.filter((creature) => !creature.tapped).map((creature) => creature.uid),
-          player.creatures
-        ) + getAbilityValue(playerCreature, "venom")
+          player.creatures,
+          { isAttacking: playerAttacking }
+        )
         : 0;
-      const computerAttack = computerCanHit
+      const computerBaseAttack = computerCanHit
         ? getAttackValue(
           computerCreature,
           computer.creatures.filter((creature) => !creature.tapped).map((creature) => creature.uid),
-          computer.creatures
-        ) + getAbilityValue(computerCreature, "venom")
+          computer.creatures,
+          { isAttacking: computerAttacking }
+        )
         : 0;
+      const playerBonusDefense = getDefenseBonus(playerCreature, { isBlocking: playerBlocking });
+      const computerBonusDefense = getDefenseBonus(computerCreature, { isBlocking: computerBlocking });
       const playerDefense = playerCreature.currentDefense
         + playerCreature.shield
-        + getAbilityValue(playerCreature, "bonusDefense");
+        + playerBonusDefense;
       const computerDefense = computerCreature.currentDefense
         + computerCreature.shield
-        + getAbilityValue(computerCreature, "bonusDefense");
-      let damageToComputer = playerAttack;
-      let damageToPlayer = computerAttack;
+        + computerBonusDefense;
+
+      let damageToComputer = playerBaseAttack > computerBonusDefense + computerCreature.shield
+        ? playerBaseAttack + (playerCanHit ? getAbilityValue(playerCreature, "venom") : 0)
+        : playerBaseAttack;
+      let damageToPlayer = computerBaseAttack > playerBonusDefense + playerCreature.shield
+        ? computerBaseAttack + (computerCanHit ? getAbilityValue(computerCreature, "venom") : 0)
+        : computerBaseAttack;
 
       if (hasAbility(playerCreature, "firstStrike")
         && !hasAbility(computerCreature, "firstStrike")
@@ -1280,8 +1312,8 @@ export class GameEngine {
       const computerOverflow = computerCanHit && hasAbility(computerCreature, "trample")
         ? Math.max(0, damageToPlayer - playerDefense)
         : 0;
-      applyDamage(playerCreature, damageToPlayer);
-      applyDamage(computerCreature, damageToComputer);
+      applyDamage(playerCreature, damageToPlayer, playerBonusDefense);
+      applyDamage(computerCreature, damageToComputer, computerBonusDefense);
       player.equilibrium = Math.max(0, player.equilibrium - computerOverflow);
       computer.equilibrium = Math.max(0, computer.equilibrium - playerOverflow);
 
@@ -1313,7 +1345,9 @@ export class GameEngine {
       [player, computer].forEach((owner) => {
         owner.creatures = owner.creatures.filter((creature) => {
           if (creature.currentDefense > 0) return true;
-          owner.graveyard.push(creature);
+          creature.accessories = creature.accessories || [];
+          owner.graveyard.push(creature, ...creature.accessories);
+          creature.accessories = [];
           events.push(`${creature.name} foi derrotada e foi para o cemitério.`);
           return false;
         });
@@ -1349,7 +1383,7 @@ export class GameEngine {
           creature.y - FIELD_HEIGHT / 2
         ) > 24) return;
 
-        const attack = getAttackValue(creature, [creature.uid], owner.creatures);
+        const attack = getAttackValue(creature, [creature.uid], owner.creatures, { isAttacking: true });
         target.defender.equilibrium = Math.max(0, target.defender.equilibrium - attack);
         creature.tapped = true;
         creature.canAttack = false;
@@ -1396,16 +1430,28 @@ export class GameEngine {
 
 export { MAX_HAND_SIZE };
 
-function getAttackValue(creature, attackers, allies) {
+function getAttackValue(creature, attackers, allies, { isAttacking = false } = {}) {
+  const bonusAttack = (creature.abilities || [])
+    .filter((ability) => ability.kind === "bonusAttack" && (ability.trigger !== "attack" || isAttacking))
+    .reduce((total, ability) => total + ability.value, 0);
   let attack = creature.attack
-    + getAbilityValue(creature, "bonusAttack")
-    + (creature.accessories || []).reduce((total, accessory) => total + accessory.attackBonus, 0);
-  const hasOtherInsectAttacking = attackers.some((uid) => {
+    + bonusAttack
+    + (creature.accessories || []).reduce((total, accessory) => total + (accessory.attackBonus || 0), 0);
+  const hasOtherAllyAttacking = attackers.some((uid) => {
     const ally = allies.find((item) => item.uid === uid);
-    return ally && ally.uid !== creature.uid && ally.group === "invertebrados";
+    return ally && ally.uid !== creature.uid && (!creature.group || ally.group === creature.group);
   });
-  if (hasAbility(creature, "swarm") && hasOtherInsectAttacking) attack += 1;
+  if (hasAbility(creature, "swarm") && hasOtherAllyAttacking) attack += getAbilityValue(creature, "swarm") || 1;
   return attack;
+}
+
+function getDefenseBonus(creature, { isBlocking = false } = {}) {
+  const abilityDefense = (creature.abilities || [])
+    .filter((ability) => ability.kind === "bonusDefense" && (ability.trigger !== "block" || isBlocking))
+    .reduce((total, ability) => total + ability.value, 0);
+  const accessoryDefense = (creature.accessories || [])
+    .reduce((total, accessory) => total + (accessory.defenseBonus || 0), 0);
+  return abilityDefense + accessoryDefense;
 }
 
 function applyDamage(creature, damage, temporaryDefense = 0) {

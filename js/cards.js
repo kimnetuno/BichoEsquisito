@@ -20,8 +20,31 @@ export const GENERIC_COST_KEY = "generic";
 export const GENERIC_COST_LABEL = "Energia Natural";
 export const MIN_DECK_SIZE = 41;
 const NEUTRAL_COST = Object.fromEntries([...ENERGY_KEYS, GENERIC_COST_KEY].map((key) => [key, 0]));
+const VALID_CARD_TYPES = new Set([
+  "Criatura",
+  "Muralha",
+  ENERGY_CARD_TYPE,
+  "Acessório",
+  "Efeito",
+  "Fenômeno"
+]);
 
-export const CARD_DATA = [
+export function normalizeCard(rawCard) {
+  return {
+    ...rawCard,
+    biomes: Array.isArray(rawCard.biomes) ? [...rawCard.biomes] : [],
+    cost: { ...NEUTRAL_COST, ...(rawCard.cost || {}) },
+    abilities: Array.isArray(rawCard.abilities)
+      ? rawCard.abilities.map((ability) => ({ ...ability }))
+      : [],
+    attack: rawCard.attack ?? null,
+    defense: rawCard.defense ?? null,
+    image: rawCard.image || "",
+    emoji: rawCard.emoji || "✦"
+  };
+}
+
+const RAW_CARD_DATA = [
   {
     id: "besouro-hercules",
     name: "Besouro-hércules",
@@ -267,17 +290,311 @@ export const CARD_DATA = [
     produces: "cerrado",
     image: "",
     emoji: "🌾"
+  },
+  {
+    id: "harpia",
+    name: "Harpia",
+    scientificName: "Harpia harpyja",
+    group: "aves-mamiferos",
+    biomes: ["amazonia", "mata-atlantica"],
+    cost: { ...NEUTRAL_COST, generic: 2, amazonia: 1 },
+    type: "Criatura",
+    attack: 3,
+    defense: 3,
+    abilities: [{ kind: "flying" }],
+    description: "Voar: só pode ser interceptada ou bloqueada por criaturas com Voar ou Alcance.",
+    image: "",
+    emoji: "🦅"
+  },
+  {
+    id: "sucuri-verde",
+    name: "Sucuri-verde",
+    scientificName: "Eunectes murinus",
+    group: "anfibios-repteis",
+    biomes: ["amazonia", "pantanal", "cerrado"],
+    cost: { ...NEUTRAL_COST, generic: 2, amazonia: 1 },
+    type: "Criatura",
+    attack: 3,
+    defense: 5,
+    abilities: [{ kind: "reach" }],
+    description: "Alcance: pode interceptar e bloquear criaturas com Voar.",
+    image: "",
+    emoji: "🐍"
+  },
+  {
+    id: "anta-brasileira",
+    name: "Anta-brasileira",
+    scientificName: "Tapirus terrestris",
+    group: "aves-mamiferos",
+    biomes: ["amazonia", "cerrado", "mata-atlantica", "pantanal"],
+    cost: { ...NEUTRAL_COST, generic: 2, amazonia: 1 },
+    type: "Criatura",
+    attack: 4,
+    defense: 4,
+    abilities: [{ kind: "trample" }],
+    description: "Atropelar: o dano excedente ao derrotar um bloqueador atinge o Equilíbrio rival.",
+    image: "",
+    emoji: "🐗"
+  },
+  {
+    id: "lagarto-teiu",
+    name: "Lagarto-teiú",
+    scientificName: "Salvator merianae",
+    group: "anfibios-repteis",
+    biomes: ["cerrado", "caatinga", "mata-atlantica", "pampa"],
+    cost: { ...NEUTRAL_COST, generic: 1, cerrado: 1 },
+    type: "Criatura",
+    attack: 2,
+    defense: 3,
+    abilities: [{ kind: "regeneration" }],
+    description: "Regeneração: ative para sobreviver a dano letal e retornar para perto do invocador.",
+    image: "",
+    emoji: "🦎"
+  },
+  {
+    id: "jararaca",
+    name: "Jararaca",
+    scientificName: "Bothrops jararaca",
+    group: "anfibios-repteis",
+    biomes: ["mata-atlantica", "cerrado"],
+    cost: { ...NEUTRAL_COST, generic: 1, cerrado: 1 },
+    type: "Criatura",
+    attack: 3,
+    defense: 2,
+    abilities: [{ kind: "firstStrike" }],
+    description: "Iniciativa: causa dano antes no confronto; se derrotar a rival, evita o contra-ataque.",
+    image: "",
+    emoji: "🐍"
+  },
+  {
+    id: "barreira-de-taquara",
+    name: "Barreira de Taquara",
+    scientificName: "Guadua weberbaueri",
+    biomes: ["amazonia", "cerrado", "mata-atlantica"],
+    cost: { ...NEUTRAL_COST, generic: 1 },
+    type: "Muralha",
+    attack: 0,
+    defense: 6,
+    abilities: [{ kind: "wall" }],
+    description: "Muralha: permanece imóvel no campo e serve como bloqueadora resistente.",
+    image: "",
+    emoji: "🎋"
+  },
+  {
+    id: "cachoeira-da-serra",
+    name: "Cachoeira da Serra",
+    biomes: ["mata-atlantica"],
+    cost: { ...NEUTRAL_COST },
+    type: ENERGY_CARD_TYPE,
+    attack: null,
+    defense: null,
+    abilities: [],
+    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia volta gradualmente.",
+    produces: "mata-atlantica",
+    image: "",
+    emoji: "💧"
+  },
+  {
+    id: "mico-leao-dourado",
+    name: "Mico-leão-dourado",
+    scientificName: "Leontopithecus rosalia",
+    group: "aves-mamiferos",
+    biomes: ["mata-atlantica"],
+    cost: { ...NEUTRAL_COST, generic: 1, "mata-atlantica": 1 },
+    type: "Criatura",
+    attack: 2,
+    defense: 3,
+    abilities: [{ kind: "reach" }],
+    description: "Alcance: ágil entre as copas, pode interceptar criaturas voadoras.",
+    image: "",
+    emoji: "🐒"
+  },
+  {
+    id: "cacto-mandacaru",
+    name: "Cacto Mandacaru",
+    biomes: ["caatinga"],
+    cost: { ...NEUTRAL_COST },
+    type: ENERGY_CARD_TYPE,
+    attack: null,
+    defense: null,
+    abilities: [],
+    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia volta gradualmente.",
+    produces: "caatinga",
+    image: "",
+    emoji: "🌵"
+  },
+  {
+    id: "tatu-bola",
+    name: "Tatu-bola",
+    scientificName: "Tolypeutes tricinctus",
+    group: "aves-mamiferos",
+    biomes: ["caatinga", "cerrado"],
+    cost: { ...NEUTRAL_COST, generic: 1, caatinga: 1 },
+    type: "Criatura",
+    attack: 2,
+    defense: 4,
+    abilities: [{ trigger: "enter", kind: "shield", value: 1 }],
+    description: "Carapaça fechada: entra em campo com 1 ponto de escudo.",
+    image: "",
+    emoji: "🦔"
+  },
+  {
+    id: "baia-pantaneira",
+    name: "Baía Pantaneira",
+    biomes: ["pantanal"],
+    cost: { ...NEUTRAL_COST },
+    type: ENERGY_CARD_TYPE,
+    attack: null,
+    defense: null,
+    abilities: [],
+    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia volta gradualmente.",
+    produces: "pantanal",
+    image: "",
+    emoji: "🪷"
+  },
+  {
+    id: "tuiuiu",
+    name: "Tuiuiú",
+    scientificName: "Jabiru mycteria",
+    group: "aves-mamiferos",
+    biomes: ["pantanal", "cerrado"],
+    cost: { ...NEUTRAL_COST, generic: 1, pantanal: 1 },
+    type: "Criatura",
+    attack: 3,
+    defense: 3,
+    abilities: [{ kind: "flying" }],
+    description: "Voar: cruza os céus do Pantanal e só é bloqueado por Voar ou Alcance.",
+    image: "",
+    emoji: "🦢"
+  },
+  {
+    id: "jacare-do-pantanal",
+    name: "Jacaré-do-pantanal",
+    scientificName: "Caiman yacare",
+    group: "anfibios-repteis",
+    biomes: ["pantanal"],
+    cost: { ...NEUTRAL_COST, generic: 2, pantanal: 1 },
+    type: "Criatura",
+    attack: 4,
+    defense: 5,
+    abilities: [{ trigger: "block", kind: "bonusDefense", value: 1 }],
+    description: "Couro blindado: recebe +1 de defesa quando bloqueia.",
+    image: "",
+    emoji: "🐊"
+  },
+  {
+    id: "coxilha-dos-pampas",
+    name: "Coxilha dos Pampas",
+    biomes: ["pampa"],
+    cost: { ...NEUTRAL_COST },
+    type: ENERGY_CARD_TYPE,
+    attack: null,
+    defense: null,
+    abilities: [],
+    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia volta gradualmente.",
+    produces: "pampa",
+    image: "",
+    emoji: "🌿"
+  },
+  {
+    id: "quero-quero",
+    name: "Quero-quero",
+    scientificName: "Vanellus chilensis",
+    group: "aves-mamiferos",
+    biomes: ["pampa", "mata-atlantica", "pantanal"],
+    cost: { ...NEUTRAL_COST, generic: 1, pampa: 1 },
+    type: "Criatura",
+    attack: 2,
+    defense: 2,
+    abilities: [{ kind: "flying" }, { kind: "firstStrike" }],
+    description: "Voar e Iniciativa: ataca pelos ares e golpeia antes no confronto.",
+    image: "",
+    emoji: "🐦"
   }
 ];
 
+export const CARD_DATA = RAW_CARD_DATA.map(normalizeCard);
+export const CARDS_BY_ID = new Map(CARD_DATA.map((card) => [card.id, card]));
+
+export function validateCardCatalog(cards = CARD_DATA, deckIds = STARTER_DECK) {
+  const validCostKeys = new Set([...ENERGY_KEYS, GENERIC_COST_KEY]);
+  const seenIds = new Set();
+
+  cards.forEach((card) => {
+    if (!card.id || !card.name) {
+      throw new Error("Toda carta precisa ter id e name definidos.");
+    }
+    if (seenIds.has(card.id)) {
+      throw new Error(`ID de carta duplicado no catálogo: ${card.id}.`);
+    }
+    seenIds.add(card.id);
+
+    if (!VALID_CARD_TYPES.has(card.type)) {
+      throw new Error(`${card.name} (${card.id}): tipo inválido "${card.type}".`);
+    }
+    if (card.group && !TAXONOMIC_GROUPS[card.group]) {
+      throw new Error(`${card.name} (${card.id}): grupo inválido "${card.group}".`);
+    }
+    if (!Array.isArray(card.biomes) || card.biomes.length === 0) {
+      throw new Error(`${card.name} (${card.id}): informe ao menos um bioma.`);
+    }
+    card.biomes.forEach((biome) => {
+      if (!ENERGY_KEYS.includes(biome)) {
+        throw new Error(`${card.name} (${card.id}): bioma inválido "${biome}".`);
+      }
+    });
+    Object.entries(card.cost || {}).forEach(([key, amount]) => {
+      if (!validCostKeys.has(key)) {
+        throw new Error(`${card.name} (${card.id}): chave de custo inválida "${key}".`);
+      }
+      if (!Number.isFinite(amount) || amount < 0) {
+        throw new Error(`${card.name} (${card.id}): custo inválido para "${key}".`);
+      }
+    });
+    ENERGY_KEYS.forEach((biome) => {
+      if ((card.cost[biome] || 0) > 0 && !card.biomes.includes(biome)) {
+        throw new Error(`${card.name} (${card.id}): exige energia "${biome}" fora dos seus biomas.`);
+      }
+    });
+    if (card.type === ENERGY_CARD_TYPE) {
+      if (!ENERGY_KEYS.includes(card.produces) || !card.biomes.includes(card.produces)) {
+        throw new Error(`${card.name} (${card.id}): fonte de energia deve produzir um de seus biomas.`);
+      }
+    }
+    if ((card.type === "Criatura" || card.type === "Muralha")
+      && (!Number.isFinite(card.attack) || !Number.isFinite(card.defense))) {
+      throw new Error(`${card.name} (${card.id}): criaturas e muralhas precisam de attack e defense numéricos.`);
+    }
+  });
+
+  deckIds.forEach((cardId) => {
+    if (!seenIds.has(cardId)) {
+      throw new Error(`Carta "${cardId}" presente no baralho não existe no catálogo.`);
+    }
+  });
+}
+
 export const STARTER_DECK = [
-  ...["besouro-hercules", "formiga-tocandira", "jaguatirica"]
-    .flatMap((id) => [id, id, id]),
+  "besouro-hercules",
+  "besouro-hercules",
+  "formiga-tocandira",
+  "formiga-tocandira",
+  "jaguatirica",
+  "jaguatirica",
+  "aranha-armadeira",
+  "aranha-armadeira",
+  "caranguejeira-golias",
+  "harpia",
+  "sucuri-verde",
+  "anta-brasileira",
+  "barreira-de-taquara",
   "onca-pintada",
-  "onca-pintada",
-  ...["aranha-armadeira", "caranguejeira-golias", "ema", "lobo-guara"]
-    .flatMap((id) => [id, id]),
-  "curupira",
+  "ema",
+  "ema",
+  "lobo-guara",
+  "lobo-guara",
+  "lagarto-teiu",
+  "jararaca",
   "curupira",
   "cipo-de-travessia",
   "rajada-de-poeira",
@@ -292,3 +609,5 @@ export const STARTER_DECK = [
     .flatMap((id) => [id, id, id]),
   ...["vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado"]
 ];
+
+validateCardCatalog(CARD_DATA, STARTER_DECK);

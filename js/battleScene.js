@@ -8,10 +8,21 @@ export class BattleScene extends Phaser.Scene {
     super({ key: "forest-battle" });
     this.engine = engine;
     this.creatureViews = new Map();
+    this.orderLines = null;
+    this.loadingTextures = new Set();
+    this.failedTextures = new Set();
   }
 
   create() {
     this.drawLandscape();
+    this.orderLines = this.add.graphics().setDepth(5);
+    this.load.on("loaderror", (file) => {
+      this.loadingTextures.delete(file.key);
+      this.failedTextures.add(file.key);
+    });
+    this.load.on("filecomplete", (key) => {
+      this.loadingTextures.delete(key);
+    });
     this.input.on("pointerdown", (pointer) => this.handlePointerDown(pointer));
     this.events.once("shutdown", () => {
       this.creatureViews.forEach((view) => view.container.destroy());
@@ -121,8 +132,20 @@ export class BattleScene extends Phaser.Scene {
       fontSize: "24px",
       align: "center"
     }).setOrigin(0.5);
+    const accessoryBadge = this.add.text(14, -14, "🌿", {
+      fontSize: "12px",
+      align: "center"
+    }).setOrigin(0.5).setVisible(false);
     const name = this.add.text(0, 26, creature.name, {
       color: "#f4edcf",
+      fontFamily: "Arial, sans-serif",
+      fontSize: "9px",
+      fontStyle: "bold",
+      stroke: "#101810",
+      strokeThickness: 3
+    }).setOrigin(0.5);
+    const stats = this.add.text(0, 37, "", {
+      color: "#d9c982",
       fontFamily: "Arial, sans-serif",
       fontSize: "9px",
       fontStyle: "bold",
@@ -138,13 +161,17 @@ export class BattleScene extends Phaser.Scene {
       strokeThickness: 3
     }).setOrigin(0.5);
     const health = this.add.graphics();
-    container.add([ring, body, icon, name, tappedMarker, health]);
+    container.add([ring, body, icon, accessoryBadge, name, stats, tappedMarker, health]);
     this.creatureViews.set(creature.uid, {
       container,
       ring,
       body,
       icon,
+      portrait: null,
+      portraitKey: null,
+      accessoryBadge,
       name,
+      stats,
       tappedMarker,
       health,
       creature
@@ -152,15 +179,66 @@ export class BattleScene extends Phaser.Scene {
     return this.creatureViews.get(creature.uid);
   }
 
+  ensureCreaturePortrait(view, creature) {
+    if (!creature.image) return false;
+    const key = `card-art:${creature.image}`;
+    if (this.failedTextures.has(key)) return false;
+
+    if (this.textures.exists(key)) {
+      if (!view.portrait || view.portraitKey !== key) {
+        if (view.portrait) view.portrait.destroy();
+        view.portrait = this.add.image(0, 0, key).setDisplaySize(26, 26);
+        view.container.addAt(view.portrait, 2);
+        view.portraitKey = key;
+      }
+      view.portrait.setVisible(true);
+      view.portrait.setAlpha(creature.tapped ? 0.62 : 1);
+      return true;
+    }
+
+    if (!this.loadingTextures.has(key)) {
+      this.loadingTextures.add(key);
+      this.load.image(key, creature.image);
+      if (!this.load.isLoading()) this.load.start();
+    }
+    return false;
+  }
+
   drawCreature(view, creature) {
     view.creature = creature;
-    view.icon.setText(`${creature.emoji || "🐾"}${creature.accessories?.length ? "🌿" : ""}`);
+    const isFlying = (creature.abilities || []).some((ability) => ability.kind === "flying");
+    const hasReach = (creature.abilities || []).some((ability) => ability.kind === "reach");
+    const isWall = creature.type === "Muralha"
+      || (creature.abilities || []).some((ability) => ability.kind === "wall");
+    const accessoryBonus = (creature.accessories || [])
+      .reduce((total, accessory) => total + (accessory.attackBonus || 0), 0);
+    const displayedAttack = creature.attack + accessoryBonus;
+    const shieldTag = creature.shield > 0 ? ` +${creature.shield}🛡` : "";
+    const keywordTag = isWall ? " [M]" : isFlying ? " [V]" : hasReach ? " [A]" : "";
+    const hasPortrait = this.ensureCreaturePortrait(view, creature);
+    view.icon.setVisible(!hasPortrait);
+    view.icon.setText(creature.emoji || "🐾");
+    view.accessoryBadge.setVisible(Boolean(creature.accessories?.length));
+    view.stats.setText(`${displayedAttack}/${creature.currentDefense}${shieldTag}${keywordTag}`);
     view.container.setPosition(creature.x, creature.y);
     view.container.setDepth(creature.y + 10);
     const fighting = Boolean(creature.engagedWithUid);
     view.container.setAngle(creature.tapped ? 18 : fighting ? Math.sin(this.time.now / 65) * 5 : 0);
-    view.tappedMarker.setText(fighting ? "LUTANDO" : "VIRADA");
-    view.tappedMarker.setVisible(Boolean(creature.tapped || fighting));
+    if (fighting) {
+      view.tappedMarker.setText("LUTANDO");
+      view.tappedMarker.setVisible(true);
+    } else if (creature.tapped) {
+      view.tappedMarker.setText("VIRADA");
+      view.tappedMarker.setVisible(true);
+    } else if (creature.regenerationReady) {
+      view.tappedMarker.setText("REGEN");
+      view.tappedMarker.setVisible(true);
+    } else if (creature.holdPosition) {
+      view.tappedMarker.setText("POSIÇÃO");
+      view.tappedMarker.setVisible(true);
+    } else {
+      view.tappedMarker.setVisible(false);
+    }
     view.icon.setAlpha(creature.tapped ? 0.62 : 1);
     view.ring.clear();
     const isSelectedAttacker = this.engine.state.selectedAttackerId === creature.uid;
@@ -196,6 +274,40 @@ export class BattleScene extends Phaser.Scene {
   }
 
   playEffect(effect, details = {}) {
+    if (effect === "impact") {
+      this.cameras?.main?.shake(180, 0.004);
+      const ring = this.add.circle(FIELD_WIDTH / 2, FIELD_HEIGHT / 2, 16, 0xf5d477, 0.25)
+        .setStrokeStyle(2, 0xf5d477, 0.9)
+        .setDepth(990);
+      this.tweens.add({
+        targets: ring,
+        scale: 3.2,
+        alpha: 0,
+        duration: 360,
+        ease: "Quad.easeOut",
+        onComplete: () => ring.destroy()
+      });
+      return;
+    }
+
+    if (effect === "spark" || effect === "leaves") {
+      const color = effect === "spark" ? 0xf5d477 : 0x91b869;
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (Math.PI * 2 * index) / 8;
+        const particle = this.add.circle(FIELD_WIDTH / 2, FIELD_HEIGHT / 2, 4, color, 0.9).setDepth(990);
+        this.tweens.add({
+          targets: particle,
+          x: FIELD_WIDTH / 2 + Math.cos(angle) * 55,
+          y: FIELD_HEIGHT / 2 + Math.sin(angle) * 35,
+          alpha: 0,
+          duration: 380,
+          ease: "Sine.easeOut",
+          onComplete: () => particle.destroy()
+        });
+      }
+      return;
+    }
+
     if (effect !== "spell" || !details.targetUid) return;
     const target = this.engine.getCreature(details.targetUid);
     if (!target) return;
@@ -209,6 +321,30 @@ export class BattleScene extends Phaser.Scene {
       duration: 450,
       ease: "Sine.easeIn",
       onComplete: () => orb.destroy()
+    });
+  }
+
+  drawOrderLines(creatures) {
+    if (!this.orderLines || !this.engine.state) return;
+    this.orderLines.clear();
+    const { selectedCreatureId, selectedAttackerId } = this.engine.state;
+
+    creatures.forEach((creature) => {
+      if (creature.tapped || creature.engagedWithUid) return;
+      const isSelected = creature.uid === selectedCreatureId || creature.uid === selectedAttackerId;
+      const hasCustomOrder = Boolean(creature.combatTargetUid || creature.holdPosition);
+      if (!isSelected && !hasCustomOrder) return;
+      if (!Number.isFinite(creature.combatTargetX) || !Number.isFinite(creature.combatTargetY)) return;
+
+      const color = isSelected
+        ? 0xffe08a
+        : creature.owner === "player" ? 0x9acb74 : 0xd98968;
+      this.orderLines.lineStyle(isSelected ? 2.5 : 1.5, color, isSelected ? 0.85 : 0.45);
+      this.orderLines.beginPath();
+      this.orderLines.moveTo(creature.x, creature.y);
+      this.orderLines.lineTo(creature.combatTargetX, creature.combatTargetY);
+      this.orderLines.strokePath();
+      this.orderLines.strokeCircle(creature.combatTargetX, creature.combatTargetY, isSelected ? 7 : 5);
     });
   }
 
@@ -226,10 +362,10 @@ export class BattleScene extends Phaser.Scene {
       }
     });
 
+    this.drawOrderLines(creatures);
     creatures.forEach((creature) => {
       const view = this.creatureViews.get(creature.uid) || this.createCreatureView(creature);
       this.drawCreature(view, creature);
     });
-
   }
 }

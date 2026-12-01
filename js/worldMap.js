@@ -1,4 +1,17 @@
 // js/worldMap.js
+import { STARTER_DECK } from "./cards.js";
+
+function getStorage() {
+  try {
+    const storage = globalThis.localStorage;
+    return storage && typeof storage.getItem === "function" && typeof storage.setItem === "function"
+      ? storage
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export const BIOME_REGIONS = {
   amazonia: { color: "#2d5a27", label: "Amazônia", cities: ["manaus", "belem", "sao-luis", "porto-velho"] },
   "mata-atlantica": { color: "#1b4d3e", label: "Mata Atlântica", cities: ["recife", "salvador", "vitoria", "riodejaneiro", "saopaulo", "curitiba", "florianopolis"] },
@@ -119,21 +132,33 @@ export class WorldMap {
 
   // Carrega do localStorage
   load() {
-    const data = localStorage.getItem("bichoEsquisito_save");
-    if (data) {
-      this.player = JSON.parse(data);
+    const storage = getStorage();
+    if (!storage) return false;
+    const data = storage.getItem("bichoEsquisito_save");
+    if (!data) return false;
+    try {
+      const parsed = JSON.parse(data);
+      if (!parsed || typeof parsed !== "object" || !parsed.summoner) return false;
+      this.player = { ...this.player, ...parsed };
       this.emitUpdate();
       return true;
+    } catch {
+      return false;
     }
-    return false;
   }
 
   save() {
-    localStorage.setItem("bichoEsquisito_save", JSON.stringify(this.player));
+    const storage = getStorage();
+    if (storage) {
+      storage.setItem("bichoEsquisito_save", JSON.stringify(this.player));
+    }
     this.onSave?.(this.player);
   }
 
   emitUpdate() {
+    if (typeof window === "undefined"
+      || typeof window.dispatchEvent !== "function"
+      || typeof CustomEvent === "undefined") return;
     // Dispara evento para UI atualizar
     window.dispatchEvent(new CustomEvent("worldmap-update", { detail: this.getState() }));
   }
@@ -141,8 +166,8 @@ export class WorldMap {
   getState() {
     return {
       player: { ...this.player },
-      currentCity: this.player.position ? CITY_DATA[this.player.position] : null,
-      selectedCity: this.selectedCity ? CITY_DATA[this.selectedCity] : null,
+      currentCity: this.player.position ? { id: this.player.position, ...CITY_DATA[this.player.position] } : null,
+      selectedCity: this.selectedCity ? { id: this.selectedCity, ...CITY_DATA[this.selectedCity] } : null,
       traveling: this.traveling,
       travelProgress: this.travelProgress,
       canTravel: this.getConnectedCities(this.player.position)
@@ -153,8 +178,9 @@ export class WorldMap {
     if (!cityId) return [];
     return ROADS
       .filter(([a, b]) => a === cityId || b === cityId)
-      .map(([a, b]) => a === cityId ? b : a)
-      .map(id => CITY_DATA[id]);
+      .map(([a, b]) => (a === cityId ? b : a))
+      .filter((id) => Boolean(CITY_DATA[id]))
+      .map((id) => ({ id, ...CITY_DATA[id] }));
   }
 
   selectCity(cityId) {
@@ -248,28 +274,10 @@ export class WorldMap {
   }
 
   defeatGuardian(lairId) {
-    this.player.defeatedGuardians.push(lairId);
-    this.save();
-    this.emitUpdate();
+    if (!this.player.defeatedGuardians.includes(lairId)) {
+      this.player.defeatedGuardians.push(lairId);
+      this.save();
+      this.emitUpdate();
+    }
   }
 }
-
-// STARTER_DECK importado de cards.js — placeholder
-const STARTER_DECK = [
-  "clareira-da-amazonia", "clareira-da-amazonia", "clareira-da-amazonia", "clareira-da-amazonia",
-  "formigueiro-da-mata", "trilha-dourada", "teia-entre-raizes",
-  "besouro-hercules", "formiga-tocandira", "jaguatirica",
-  "aranha-armadeira", "caranguejeira-golias",
-  "onca-pintada", "onca-pintada",
-  "ema", "lobo-guara",
-  "curupira", "curupira",
-  "cipó-de-travessia",
-  "rajada-de-poeira", "neblina-do-cerrado",
-  "vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado",
-  // completar para 41+
-  "bromelia-gigante", "cachoeira-cristalina", "ninho-tucano", "trilha-nevoa",
-  "cacto-mandacaru", "olho-dagua-sertao", "ninho-joao-de-barro", "pedra-raio",
-  "chapada-dos-veadeiros", "campo-de-sempre-vivas", "rio-preto",
-  "baia-pantaneira", "ninhais-de-jacarés", "voadeira-pantaneira", "lagoa-dos-patis",
-  "campo-de-butiazais", "cavalo-crioulo", "taim-banhado", "cerro-do-jarau"
-];

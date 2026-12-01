@@ -6,8 +6,11 @@ import {
   ENERGY_KEYS,
   GENERIC_COST_KEY,
   MIN_DECK_SIZE,
-  STARTER_DECK
+  STARTER_DECK,
+  normalizeCard,
+  validateCardCatalog
 } from "../js/cards.js";
+import { WorldMap } from "../js/worldMap.js";
 
 globalThis.window = {
   setTimeout: () => 1,
@@ -58,7 +61,9 @@ function makeTemplateCard(id, uid) {
     uid,
     cost: { ...template.cost },
     abilities: [...template.abilities],
-    accessories: []
+    accessories: [],
+    currentDefense: template.defense,
+    shield: 0
   };
 }
 
@@ -1003,4 +1008,122 @@ test("atropelar causa dano excedente ao Equilíbrio após eliminar o bloqueador"
 
   assert.equal(computer.equilibrium, 17);
   assert.equal(computer.creatures.length, 0);
+});
+
+test("bonusDefense ao bloquear reduz dano real e bonusAttack só aplica no ataque", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const blocker = makeTemplateCard("lobo-guara", "lobo-blocker");
+  blocker.owner = "player";
+  blocker.engagedWithUid = "enemy-attacker";
+  const attacker = makeTemplateCard("besouro-hercules", "enemy-attacker");
+  attacker.owner = "computer";
+  attacker.engagedWithUid = blocker.uid;
+
+  player.creatures = [blocker];
+  computer.creatures = [attacker];
+  engine.state.activeSide = "computer";
+  engine.state.blocks = { [attacker.uid]: blocker.uid };
+  engine.state.clashes = [{ playerUid: blocker.uid, computerUid: attacker.uid }];
+
+  engine.resolvePendingClashes();
+
+  // Besouro-hércules ataca com 3 + 1 (bonusAttack) = 4; Lobo-guará (4 def + 1 bonusDefense) sofre 3 e sobrevive com 1
+  // Lobo-guará bloqueando não recebe bonusAttack; Besouro (4 def) sofre 3 e sobrevive com 1
+  assert.equal(blocker.currentDefense, 1);
+  assert.equal(attacker.currentDefense, 1);
+  assert.equal(player.creatures.includes(blocker), true);
+  assert.equal(computer.creatures.includes(attacker), true);
+  engine.cancelScheduledActions();
+});
+
+test("veneno adiciona dano ao ferir e acessório vai ao cemitério após derrota em combate", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const spider = makeTemplateCard("aranha-armadeira", "spider-venom");
+  spider.owner = "player";
+  spider.engagedWithUid = "victim";
+  const accessory = makeTemplateCard("cipo-de-travessia", "victim-cipo");
+  accessory.owner = "computer";
+  const victim = makeCard("victim", {
+    owner: "computer",
+    attack: 1,
+    defense: 4,
+    currentDefense: 4,
+    accessories: [accessory],
+    engagedWithUid: spider.uid
+  });
+
+  player.creatures = [spider];
+  computer.creatures = [victim];
+  engine.state.activeSide = "player";
+  engine.state.clashes = [{ playerUid: spider.uid, computerUid: victim.uid }];
+
+  engine.resolvePendingClashes();
+
+  // Aranha-armadeira tem 3 de ataque + 1 de veneno = 4 de dano (derrota criatura com 4 de defesa)
+  assert.equal(computer.creatures.length, 0);
+  assert.equal(computer.graveyard.includes(victim), true);
+  assert.equal(computer.graveyard.includes(accessory), true);
+  assert.equal(victim.accessories.length, 0);
+  engine.cancelScheduledActions();
+});
+
+test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs duplicados", () => {
+  const minimal = normalizeCard({
+    id: "capivara-teste",
+    name: "Capivara",
+    group: "aves-mamiferos",
+    biomes: ["pantanal"],
+    cost: { pantanal: 1 },
+    type: "Criatura",
+    attack: 2,
+    defense: 4
+  });
+
+  assert.equal(minimal.cost.generic, 0);
+  assert.equal(minimal.cost.pantanal, 1);
+  assert.deepEqual(minimal.abilities, []);
+  assert.equal(minimal.image, "");
+
+  assert.throws(
+    () => validateCardCatalog([minimal, minimal], ["capivara-teste"]),
+    /duplicado/
+  );
+  assert.throws(
+    () => validateCardCatalog([minimal], ["id-inexistente"]),
+    /não existe no catálogo/
+  );
+});
+
+test("baralhos customizados definem o bioma inicial automaticamente", () => {
+  const pantanalDeck = [
+    ...Array(20).fill("baia-pantaneira"),
+    ...Array(21).fill("tuiuiu")
+  ];
+  const engine = new GameEngine();
+  engine.startGame({ playerDeck: pantanalDeck });
+
+  const player = engine.getPlayer("player");
+  assert.equal(player.sources.pantanal, 1);
+  assert.equal(player.energy.pantanal, 1);
+  assert.equal(player.sources.amazonia, 0);
+  assert.equal(player.hand.some((card) => card.id === "baia-pantaneira"), true);
+  assert.equal(player.hand.some((card) => card.id === "tuiuiu"), true);
+  engine.cancelScheduledActions();
+});
+
+test("WorldMap retorna cidades conectadas com id e valida viagem sem localStorage", () => {
+  const map = new WorldMap();
+  map.newGame("Iara");
+  const connected = map.getConnectedCities("manaus");
+
+  assert.equal(connected.length > 0, true);
+  assert.equal(connected.every((city) => Boolean(city.id)), true);
+  map.selectCity(connected[0].id);
+  assert.equal(map.getState().selectedCity.id, connected[0].id);
 });

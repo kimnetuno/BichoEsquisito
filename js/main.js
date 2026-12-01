@@ -96,8 +96,22 @@ function renderHand(player, state) {
         ? `${card.name}. Descartar para receber ${state.pendingDrawCard.name}.`
         : `${card.name}. ${cardType(card)}. ${cardCost(card)}.`
     );
-    button.append(
-      createElement("span", "action-card-art", card.emoji || "✦"),
+    const art = createElement("span", "action-card-art");
+    if (card.image) {
+      const image = createElement("img", "action-card-img");
+      image.src = card.image;
+      image.alt = card.name;
+      image.loading = "lazy";
+      image.addEventListener("error", () => {
+        art.textContent = card.emoji || "✦";
+      });
+      art.append(image);
+    } else {
+      art.textContent = card.emoji || "✦";
+    }
+
+    const parts = [
+      art,
       createElement("span", "action-card-name", card.name),
       createElement("span", "action-card-type", cardType(card)),
       createElement("span", "action-card-cost", cardCost(card)),
@@ -106,7 +120,11 @@ function renderHand(player, state) {
         "action-card-description",
         choosingDiscard ? `Descartar para receber ${state.pendingDrawCard.name}.` : card.description
       )
-    );
+    ];
+    if (card.type === "Criatura" || card.type === "Muralha") {
+      parts.push(createElement("span", "action-card-stats", `⚔ ${card.attack} · 🛡 ${card.defense}`));
+    }
+    button.append(...parts);
     handElement.append(button);
   });
 

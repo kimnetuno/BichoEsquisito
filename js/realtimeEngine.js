@@ -1,4 +1,4 @@
-import { BIOMES, CARD_DATA, ENERGY_CARD_TYPE, ENERGY_KEYS, STARTER_DECK } from "./cards.js";
+import { BIOMES, CARDS_BY_ID, ENERGY_CARD_TYPE, ENERGY_KEYS, STARTER_DECK, normalizeCard } from "./cards.js";
 import { canPay, spendEnergy } from "./energy.js";
 
 const HAND_SIZE = 5;
@@ -14,7 +14,6 @@ const COMPUTER_ACTION_MS = 2800;
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const SPAWN_LANES = [130, 205, 280, 355, 430];
-const CARD_BY_ID = new Map(CARD_DATA.map((card) => [card.id, card]));
 
 function createPool() {
   return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
@@ -30,13 +29,11 @@ function shuffle(cards, random) {
 
 function createDeck(side, random) {
   const cards = STARTER_DECK.map((id, index) => {
-    const template = CARD_BY_ID.get(id);
+    const template = CARDS_BY_ID.get(id);
     if (!template) throw new Error(`Carta não encontrada no conjunto inicial: ${id}.`);
     return {
-      ...template,
-      uid: `${side}-${id}-${index}`,
-      cost: { ...template.cost },
-      abilities: [...template.abilities]
+      ...normalizeCard(template),
+      uid: `${side}-${id}-${index}`
     };
   });
 
@@ -47,8 +44,8 @@ function createDeck(side, random) {
     card.type === "Criatura"
     && card.group === "invertebrados"
     && card.biomes.includes("amazonia")
-    && card.cost.amazonia <= 1
-    && card.cost.generic <= 1
+    && (card.cost.amazonia || 0) <= 1
+    && (card.cost.generic || 0) <= 1
   );
   if (!source || !creature) {
     throw new Error("O conjunto inicial precisa conter uma fonte de Energia da Amazônia e uma criatura acessível.");
