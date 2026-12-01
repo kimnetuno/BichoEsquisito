@@ -394,6 +394,9 @@ export class GameEngine {
       const damage = cast.card.abilities
         .filter((ability) => ability.kind === "damage")
         .reduce((total, ability) => total + ability.value, 0);
+      const shield = cast.card.abilities
+        .filter((ability) => ability.kind === "shield")
+        .reduce((total, ability) => total + ability.value, 0);
       const shieldAbsorbed = Math.min(target.shield, damage);
       target.shield -= shieldAbsorbed;
       target.currentDefense = Math.max(0, target.currentDefense - (damage - shieldAbsorbed));
@@ -415,6 +418,9 @@ export class GameEngine {
         target.accessories = [];
         if (this.state.selectedCreatureId === target.uid) this.state.selectedCreatureId = null;
         this.state.message = `${cast.card.name} causou ${damage} de dano e derrotou ${target.name}.`;
+      } else if (shield > 0) {
+        target.shield += shield;
+        this.state.message = `${cast.card.name} protegeu ${target.name} com ${shield} de escudo.`;
       } else {
         this.state.message = `${cast.card.name} causou ${damage} de dano a ${target.name}.`;
       }

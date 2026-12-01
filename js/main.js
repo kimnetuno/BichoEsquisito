@@ -74,6 +74,17 @@ function renderHand(player, state) {
   handElement.replaceChildren();
 
   player.hand.forEach((card) => {
+    const targetSide = card.target === "enemy"
+      ? state.players.computer
+      : player;
+    const targetDescription = card.target === "enemy" ? "rival" : "aliada";
+    const targetInstructions = card.target
+      ? targetSide.creatures.length === 0
+        ? `Requer uma criatura ${targetDescription} em campo.`
+        : state.pendingTargetCardId === card.uid
+          ? `Agora escolha uma criatura ${targetDescription} no campo.`
+          : `Clique na carta e depois escolha uma criatura ${targetDescription} no campo.`
+      : "";
     const cardClass = card.group
       ? `card-${card.group}`
       : {
@@ -119,7 +130,11 @@ function renderHand(player, state) {
       createElement(
         "span",
         "action-card-description",
-        choosingDiscard ? `Descartar para receber ${state.pendingDrawCard.name}.` : card.description
+        choosingDiscard
+          ? `Descartar para receber ${state.pendingDrawCard.name}.`
+          : card.target
+            ? `${card.description} ${targetInstructions}`
+            : card.description
       )
     ];
     if (card.type === "Criatura" || card.type === "Muralha") {

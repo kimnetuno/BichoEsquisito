@@ -78,17 +78,13 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, in
 
   guaranteeOpeningCards(deck);
   const startingBiome = getDominantDeckBiome(deck);
-  const invokerBiome = invokerId && INVOKERS[invokerId]
-    ? invokerId
-    : startingBiome === "pampa"
-      ? "nordeste"
-      : INVOKERS[startingBiome]
-        ? startingBiome
-        : "amazonia";
+  const invoker = INVOKERS[invokerId]
+    || Object.values(INVOKERS).find((candidate) => candidate.biome === startingBiome)
+    || INVOKERS.amazonia;
   return {
     id,
     name,
-    invoker: { ...INVOKERS[invokerBiome], biome: invokerBiome },
+    invoker: { ...invoker },
     equilibrium: 20,
     deck,
     hand: [],
@@ -604,8 +600,11 @@ export class GameEngine {
         this.state.message = `${target.name} foi equipado com ${card.name}.`;
       } else if (card.type === "Efeito") {
         const damage = getAbilityValue(card, "damage");
-        applyDamage(target, damage);
-        if (target.currentDefense <= 0 && target.regenerationReady) {
+        const shield = getAbilityValue(card, "shield");
+        if (damage > 0) {
+          applyDamage(target, damage);
+        }
+        if (damage > 0 && target.currentDefense <= 0 && target.regenerationReady) {
           const opponent = this.getCreature(target.engagedWithUid);
           target.currentDefense = target.defense;
           target.regenerationReady = false;
@@ -628,9 +627,12 @@ export class GameEngine {
             clash.playerUid !== target.uid && clash.computerUid !== target.uid
           );
           this.state.message = `${card.name} causou ${damage} de dano, mas ${target.name} regenerou.`;
-        } else if (target.currentDefense <= 0) {
+        } else if (damage > 0 && target.currentDefense <= 0) {
           this.defeatCreature(targetPlayer, target);
           this.state.message = `${card.name} causou ${damage} de dano e derrotou ${target.name}.`;
+        } else if (shield > 0) {
+          target.shield += shield;
+          this.state.message = `${card.name} protegeu ${target.name} com ${shield} de escudo.`;
         } else {
           this.state.message = `${card.name} causou ${damage} de dano a ${target.name}.`;
         }

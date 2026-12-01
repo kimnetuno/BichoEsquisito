@@ -84,24 +84,24 @@ test("energia gasta volta gradualmente pelas fontes acumuladas", () => {
   assert.equal(player.energy.amazonia, 2);
 });
 
-test("Fenômeno aplica escudo à criatura aliada escolhida", () => {
+test("Manto da Floresta aplica escudo à criatura aliada escolhida", () => {
   const engine = new GameEngine({ random: () => 0.5 });
   engine.startGame();
   const player = engine.getPlayer("player");
-  const template = CARD_DATA.find((card) => card.id === "curupira");
-  const phenomenon = {
+  const template = CARD_DATA.find((card) => card.id === "manto-da-floresta");
+  const spell = {
     ...template,
     uid: "player-curupira-test",
     cost: { ...template.cost },
     abilities: [...template.abilities]
   };
   const ally = makeCreature("ally-test", { name: "Aliada", defense: 3, currentDefense: 3 });
-  player.hand.push(phenomenon);
+  player.hand.push(spell);
   player.creatures.push(ally);
   player.energy.amazonia = 2;
 
-  assert.equal(engine.selectCard(phenomenon.uid), true);
-  assert.equal(engine.playCard(phenomenon.uid, "player", ally.uid), true);
+  assert.equal(engine.selectCard(spell.uid), true);
+  assert.equal(engine.playCard(spell.uid, "player", ally.uid), true);
   advance(engine, 900);
   assert.equal(ally.shield, 2);
   assert.equal(player.energy.amazonia, 0);

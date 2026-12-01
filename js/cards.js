@@ -11,7 +11,7 @@ export const FOLKLORE_GUIDES = {
   saci: { name: "Saci-Pererê", theme: "Bichos rápidos, saltadores e cheios de truques" },
   caipora: { name: "Caipora", theme: "Mamíferos estranhos e guardiões da floresta" },
   boitatá: { name: "Boitatá", theme: "Anfíbios, répteis e criaturas noturnas ou úmidas" },
-  fulozinha: { name: "Comadre Fulozinha", theme: "Flora viva, seres encantados e organismos do Nordeste" }
+  fulozinha: { name: "Comadre Fulozinha", theme: "Flora viva, seres encantados e organismos da Caatinga" }
 };
 
 export const BIOMES = {
@@ -24,12 +24,13 @@ export const BIOMES = {
 };
 
 export const INVOKERS = {
-  amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia" },
-  "mata-atlantica": { name: "Iara", emoji: "🌊", title: "Guardiã da Mata Atlântica" },
-  caatinga: { name: "Cuca", emoji: "🐊", title: "Guardadora da Caatinga" },
-  cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado" },
-  pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal" },
-  nordeste: { name: "Comadre Fulozinha", emoji: "🌿", title: "Invocadora do Nordeste" }
+  amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia", biome: "amazonia" },
+  "amazonia-cuca": { name: "Cuca", emoji: "🐊", title: "Guardadora da Amazônia", biome: "amazonia" },
+  "mata-atlantica": { name: "Iara", emoji: "🌊", title: "Guardiã da Mata Atlântica", biome: "mata-atlantica" },
+  caatinga: { name: "Comadre Fulozinha", emoji: "🌿", title: "Invocadora da Caatinga", biome: "caatinga" },
+  cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado", biome: "cerrado" },
+  pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal", biome: "pantanal" },
+  pampa: { name: "Caipora", emoji: "🦌", title: "Guardião dos Pampas", biome: "pampa" }
 };
 
 export const ENERGY_KEYS = Object.keys(BIOMES);
@@ -223,17 +224,17 @@ const RAW_CARD_DATA = [
     emoji: "🕸️"
   },
   {
-    id: "curupira",
-    name: "Curupira",
+    id: "manto-da-floresta",
+    name: "Manto da Floresta",
     group: "folclore",
     biomes: ["amazonia"],
     cost: { ...NEUTRAL_COST, generic: 2 },
-    type: "Fenômeno",
+    type: "Efeito",
     target: "ally",
     attack: null,
     defense: null,
     abilities: [{ trigger: "target", kind: "shield", value: 2 }],
-    description: "Proteção da mata: escolha uma criatura aliada para receber 2 de escudo.",
+    description: "Efeito de proteção: jogue a carta e depois escolha uma criatura aliada para receber 2 de escudo.",
     image: "",
     emoji: "🔥"
   },
@@ -1027,7 +1028,7 @@ export const STARTER_DECK = [
   "lobo-guara",
   "lagarto-teiu",
   "jararaca",
-  "curupira",
+  "manto-da-floresta",
   "cipo-de-travessia",
   "rajada-de-poeira",
   "neblina-do-cerrado",

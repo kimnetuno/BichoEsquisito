@@ -1190,7 +1190,7 @@ test("cartas novas seguem escala visual, grupo taxonomico e narrador folclorico"
 test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () => {
   assert.deepEqual(
     Object.keys(INVOKERS),
-    ["amazonia", "mata-atlantica", "caatinga", "cerrado", "pantanal", "nordeste"]
+    ["amazonia", "amazonia-cuca", "mata-atlantica", "caatinga", "cerrado", "pantanal", "pampa"]
   );
 
   const engine = new GameEngine();
@@ -1202,12 +1202,43 @@ test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () =
   engine.cancelScheduledActions();
 });
 
-test("Comadre Fulozinha representa o Nordeste", () => {
+test("Comadre Fulozinha representa a Caatinga e Cuca divide a Amazônia com Curupira", () => {
   const engine = new GameEngine();
-  engine.startGame({ playerInvoker: "nordeste" });
+  engine.startGame({ playerInvoker: "caatinga" });
 
   assert.equal(engine.getPlayer("player").invoker.name, "Comadre Fulozinha");
-  assert.equal(engine.getPlayer("player").invoker.title, "Invocadora do Nordeste");
-  assert.equal(engine.getPlayer("player").invoker.biome, "nordeste");
+  assert.equal(engine.getPlayer("player").invoker.title, "Invocadora da Caatinga");
+  assert.equal(engine.getPlayer("player").invoker.biome, "caatinga");
+  engine.startGame({ playerInvoker: "amazonia-cuca" });
+  assert.equal(engine.getPlayer("player").invoker.name, "Cuca");
+  assert.equal(engine.getPlayer("player").invoker.biome, "amazonia");
+  engine.cancelScheduledActions();
+});
+
+test("Manto da Floresta resolve o clique e aplica escudo após escolher alvo aliado", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const template = CARD_DATA.find((card) => card.id === "manto-da-floresta");
+  const spell = { ...template, uid: "manto-click-test" };
+  const ally = makeCard("manto-ally", { owner: "player", shield: 0 });
+  player.hand = [spell];
+  player.creatures = [ally];
+  player.energy = makeEnergyPool({ amazonia: 2 });
+  engine.state.phase = "main";
+
+  assert.equal(spell.name, "Manto da Floresta");
+  assert.equal(spell.type, "Efeito");
+  assert.equal(
+    CARD_DATA.some((card) => card.type === ENERGY_CARD_TYPE && /curupira/i.test(card.name)),
+    false
+  );
+  assert.equal(engine.canPlayCard(spell.uid), true);
+  assert.equal(engine.playCard(spell.uid), true);
+  assert.equal(engine.state.pendingTargetCardId, spell.uid);
+  assert.equal(engine.resolveTargetedCard(ally.uid), true);
+  assert.equal(ally.shield, 2);
+  assert.equal(player.hand.includes(spell), false);
+  assert.equal(player.energy.amazonia, 0);
   engine.cancelScheduledActions();
 });
