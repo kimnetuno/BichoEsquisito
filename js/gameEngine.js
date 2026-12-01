@@ -78,7 +78,13 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, in
 
   guaranteeOpeningCards(deck);
   const startingBiome = getDominantDeckBiome(deck);
-  const invokerBiome = invokerId && INVOKERS[invokerId] ? invokerId : startingBiome;
+  const invokerBiome = invokerId && INVOKERS[invokerId]
+    ? invokerId
+    : startingBiome === "pampa"
+      ? "nordeste"
+      : INVOKERS[startingBiome]
+        ? startingBiome
+        : "amazonia";
   return {
     id,
     name,

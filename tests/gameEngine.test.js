@@ -1179,7 +1179,7 @@ test("a IA atribui defensores disponíveis contra ameaças do jogador", () => {
 test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () => {
   assert.deepEqual(
     Object.keys(INVOKERS),
-    ["amazonia", "mata-atlantica", "caatinga", "cerrado", "pantanal", "pampa"]
+    ["amazonia", "mata-atlantica", "caatinga", "cerrado", "pantanal", "nordeste"]
   );
 
   const engine = new GameEngine();
@@ -1188,5 +1188,15 @@ test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () =
   assert.equal(engine.getPlayer("player").invoker.name, "Saci");
   assert.equal(engine.getPlayer("player").invoker.biome, "cerrado");
   assert.equal(engine.getPlayer("computer").invoker.name, "Curupira");
+  engine.cancelScheduledActions();
+});
+
+test("Comadre Fulozinha representa o Nordeste", () => {
+  const engine = new GameEngine();
+  engine.startGame({ playerInvoker: "nordeste" });
+
+  assert.equal(engine.getPlayer("player").invoker.name, "Comadre Fulozinha");
+  assert.equal(engine.getPlayer("player").invoker.title, "Invocadora do Nordeste");
+  assert.equal(engine.getPlayer("player").invoker.biome, "nordeste");
   engine.cancelScheduledActions();
 });

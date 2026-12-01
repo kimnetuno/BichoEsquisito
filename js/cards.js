@@ -20,7 +20,7 @@ export const INVOKERS = {
   caatinga: { name: "Cuca", emoji: "🐊", title: "Guardadora da Caatinga" },
   cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado" },
   pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal" },
-  pampa: { name: "Negrinho do Pastoreio", emoji: "🐎", title: "Guardião dos Pampas" }
+  nordeste: { name: "Comadre Fulozinha", emoji: "🌿", title: "Invocadora do Nordeste" }
 };
 
 export const ENERGY_KEYS = Object.keys(BIOMES);

@@ -36,7 +36,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
   batalha, atualmente contra o computador.
 - Ciclo de turnos com compra, energia, fases principais, combate e encerramento.
 - O campo representa cada lado por um invocador místico associado ao bioma:
-  Curupira, Iara, Cuca, Saci, Boitatá e Negrinho do Pastoreio.
+  Curupira, Iara, Cuca, Saci, Boitatá e Comadre Fulozinha.
 - Baralhos iniciais, mão limitada, compra após jogar cartas, descarte quando a mão
   está cheia e derrota por esgotar o baralho.
 - Seis biomas brasileiros como fontes de energia e custos específicos ou genéricos.
@@ -51,7 +51,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Interface em HTML/CSS/JavaScript, com Phaser para a apresentação do campo.
 - Servidor local para executar o jogo durante o desenvolvimento.
 - Suíte automatizada cobrindo o motor de regras, o catálogo/mapa e o motor em tempo real:
-  **58 testes passaram** na última execução.
+  **59 testes passaram** na última execução.
 - Recuperação do Git concluída: `master` está ativo no checkpoint correspondente aos
   arquivos atuais; o histórico anterior está preservado em
   `recovery/history-before-2026-12-01`.
