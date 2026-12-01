@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111a14">
+  <title>Protetores da Floresta — Batalha por turnos</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="page-grain" aria-hidden="true"></div>
+  <header class="site-header">
+    <p class="eyebrow">Estratégia viva dos biomas brasileiros</p>
+    <h1>Protetores <span>da Floresta</span></h1>
+    <p>Comande criaturas, reúna energia dos biomas e proteja o Equilíbrio.</p>
+  </header>
+
+  <main class="app-shell">
+    <section id="start-screen" class="intro-panel">
+      <div class="intro-art" aria-hidden="true">
+        <span class="intro-moon">☾</span>
+        <span class="intro-creature">🪲</span>
+        <span class="intro-leaf leaf-one">❧</span>
+        <span class="intro-leaf leaf-two">❧</span>
+      </div>
+      <div class="intro-copy">
+        <p class="panel-kicker">Duelo por turnos · protótipo</p>
+        <h2>A mata precisa de você.</h2>
+        <p>Prepare suas fontes de energia e conduza seus bichos pelo campo de batalha.</p>
+        <ul class="rule-list">
+          <li>Os dois invocadores começam com 20 pontos de Equilíbrio. Cada lado joga em turnos, com fases de compra, energia, ação e combate.</li>
+          <li>Compre uma carta no início do turno e outra após jogar cada carta. A mão comporta até cinco; se estiver cheia, descarte uma para receber a nova. Se não puder comprar do baralho, você perde.</li>
+          <li>Baixe cartas de Energia durante suas fases principais. Elas produzem energia de um bioma — Amazônia, Mata Atlântica, Caatinga, Cerrado, Pantanal ou Pampa — e recarregam com o tempo. Energia Natural é um custo genérico pago com qualquer energia.</li>
+          <li>Criaturas recém-invocadas entram viradas e só começam a marchar depois de alguns instantes; as criaturas continuam se movendo em tempo real durante os turnos.</li>
+          <li>Selecione uma criatura sua e clique numa rival para interceptar, ou num espaço vazio para movê-la e mantê-la naquela posição.</li>
+          <li>Durante a defesa, selecione a criatura rival e depois uma sua para tentar bloquear.</li>
+          <li>Criaturas voadoras só podem ser bloqueadas por outras com Voar ou Alcance. Muralhas ficam paradas e servem como bloqueadoras.</li>
+          <li>Selecione uma criatura com Regeneração e use “Ativar regeneração” antes que ela sofra dano letal.</li>
+          <li>Ao atingir o refúgio inimigo, a criatura causa dano, volta para perto do invocador e fica virada até o próximo turno.</li>
+          <li>Quando duas criaturas se encontram, elas permanecem lutando no campo até o turno virar; só então o dano é resolvido e as sobreviventes ficam viradas no local.</li>
+          <li>Acessórios vegetais podem ser ligados a criaturas aliadas; efeitos imediatos atingem o alvo indicado e Fenômenos temporários alteram o campo durante sua duração.</li>
+        </ul>
+        <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
+        <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
+      </div>
+    </section>
+
+    <section id="game-screen" class="game-screen" hidden>
+      <header class="game-topbar">
+        <div>
+          <p class="panel-kicker">Biomas brasileiros · batalha por turnos</p>
+          <h2>O Círculo da Floresta</h2>
+        </div>
+        <div class="turn-display">
+          <span id="game-state" class="turn-label" aria-live="polite">Preparando a batalha</span>
+          <span id="phase-label" class="phase-label">Cada invocador prepara suas criaturas e fontes de Energia.</span>
+          <div id="phase-actions" class="phase-actions"></div>
+        </div>
+        <div class="topbar-actions">
+          <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
+          <button id="new-game" class="button button-quiet" type="button">Nova batalha</button>
+        </div>
+      </header>
+
+      <section class="battle-hud" aria-label="Estado dos dois lados">
+        <article class="side-hud opponent-hud">
+          <div class="side-hud-heading">
+            <div>
+              <span class="side-label">Rival</span>
+              <h3>Computador</h3>
+            </div>
+            <strong class="life-total"><span id="computer-life">20</span><small>Equilíbrio</small></strong>
+          </div>
+          <div class="side-meta">
+            <span id="computer-deck">Baralho: 0</span>
+            <span>Bichos: <span id="computer-unit-count">0</span></span>
+          </div>
+          <div id="computer-energy" class="energy-list" aria-label="Energia do computador"></div>
+          <div class="source-heading">Fontes de Energia</div>
+          <div id="computer-sources" class="source-list"></div>
+        </article>
+
+        <div id="message-box" class="message-panel" aria-live="polite">
+          A batalha começou. Cada lado joga em turnos.
+        </div>
+
+        <article class="side-hud player-hud">
+          <div class="side-hud-heading">
+            <div>
+              <span class="side-label">Protetor</span>
+              <h3>Você</h3>
+            </div>
+            <strong class="life-total"><span id="player-life">20</span><small>Equilíbrio</small></strong>
+          </div>
+          <div class="side-meta">
+            <span id="player-deck">Baralho: 0</span>
+            <span>Bichos: <span id="player-unit-count">0</span></span>
+          </div>
+          <div id="player-energy" class="energy-list" aria-label="Sua energia"></div>
+          <div class="source-heading">Suas fontes de Energia</div>
+          <div id="player-sources" class="source-list"></div>
+        </article>
+      </section>
+
+      <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
+        <p class="battlefield-help">Criaturas desviradas marcham automaticamente. Selecione uma sua e clique numa rival para interceptar ou num espaço vazio para manter posição.</p>
+      </section>
+      <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
+
+      <section class="hand-panel">
+        <div class="hand-header">
+          <div>
+            <p class="panel-kicker">Ações disponíveis</p>
+            <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
+            <p>Compre no início do turno e após jogar uma carta; se a mão chegar a cinco, descarte uma para receber a nova.</p>
+          </div>
+          <p class="hand-tip">Jogue cartas nas fases principais. As criaturas marcham pelo campo em tempo real.</p>
+        </div>
+        <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
+        <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>
+      </section>
+
+      <details class="history-panel">
+        <summary>Diário da batalha <span id="deck-count">Cartas restantes: 0</span></summary>
+        <ol id="game-log" aria-live="polite"></ol>
+      </details>
+      <p class="fiction-note">Atributos e habilidades são valores fictícios de jogo. Criaturas inspiradas na fauna brasileira.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">Observar · conhecer · proteger</footer>
+  <script src="node_modules/phaser/dist/phaser.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

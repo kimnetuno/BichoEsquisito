@@ -1,0 +1,12 @@
+{
+  "name": "protetores-da-floresta",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node servidor.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  }
+}

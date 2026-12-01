@@ -1,0 +1,1006 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CARD_DATA,
+  ENERGY_CARD_TYPE,
+  ENERGY_KEYS,
+  GENERIC_COST_KEY,
+  MIN_DECK_SIZE,
+  STARTER_DECK
+} from "../js/cards.js";
+
+globalThis.window = {
+  setTimeout: () => 1,
+  clearTimeout: () => {}
+};
+
+const { GameEngine } = await import("../js/gameEngine.js");
+
+function makeEnergyPool(overrides = {}) {
+  return {
+    ...Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0])),
+    ...overrides
+  };
+}
+
+function makeCost(overrides = {}) {
+  return { ...makeEnergyPool(), generic: 0, ...overrides };
+}
+
+function makeCard(uid, overrides = {}) {
+  return {
+    uid,
+    name: uid,
+    group: "invertebrados",
+    type: "Criatura",
+    attack: 2,
+    defense: 2,
+    currentDefense: 2,
+    shield: 0,
+    accessories: [],
+    abilities: [],
+    canAttack: true,
+    tapped: false,
+    regenerationReady: false,
+    summoningSicknessIn: 0,
+    holdPosition: false,
+    engagedWithUid: null,
+    cost: makeCost({ amazonia: 1 }),
+    ...overrides
+  };
+}
+
+function makeTemplateCard(id, uid) {
+  const template = CARD_DATA.find((card) => card.id === id);
+  assert.ok(template, `Carta ${id} precisa existir no catálogo.`);
+  return {
+    ...template,
+    uid,
+    cost: { ...template.cost },
+    abilities: [...template.abilities],
+    accessories: []
+  };
+}
+
+function makePlayer(id, name) {
+  return {
+    id,
+    name,
+    equilibrium: 20,
+    deck: [],
+    hand: [],
+    creatures: [],
+    energySources: [],
+    graveyard: [],
+    sources: makeEnergyPool({ amazonia: 1 }),
+    energy: makeEnergyPool({ amazonia: 1 }),
+    energyProgress: makeEnergyPool(),
+    sourceCooldownIn: 0,
+    drawIn: 0,
+    pendingDraws: 0,
+    lostByDeck: false
+  };
+}
+
+function advance(engine, milliseconds) {
+  for (let elapsed = 0; elapsed < milliseconds; elapsed += 50) {
+    engine.tick(Math.min(50, milliseconds - elapsed));
+  }
+}
+
+test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energia", () => {
+  const sourceCount = STARTER_DECK.filter((id) =>
+    CARD_DATA.find((card) => card.id === id)?.type === ENERGY_CARD_TYPE
+  ).length;
+
+  assert.ok(STARTER_DECK.length >= MIN_DECK_SIZE);
+  assert.equal(STARTER_DECK.length, 41);
+  assert.equal(sourceCount, 17);
+});
+
+test("cartas associam biomas válidos e custos apenas a energias cadastradas", () => {
+  const validCostKeys = new Set([...ENERGY_KEYS, GENERIC_COST_KEY]);
+
+  assert.deepEqual(ENERGY_KEYS, [
+    "amazonia",
+    "mata-atlantica",
+    "caatinga",
+    "cerrado",
+    "pantanal",
+    "pampa"
+  ]);
+  CARD_DATA.forEach((card) => {
+    assert.ok(Array.isArray(card.biomes), `${card.name} precisa listar seus biomas.`);
+    card.biomes.forEach((biome) => assert.ok(ENERGY_KEYS.includes(biome), `${card.name}: bioma ${biome} inválido.`));
+    Object.keys(card.cost).forEach((key) => assert.ok(validCostKeys.has(key), `${card.name}: custo ${key} inválido.`));
+    ENERGY_KEYS.forEach((biome) => {
+      if (card.cost[biome] > 0) {
+        assert.ok(card.biomes.includes(biome), `${card.name}: exige energia de um bioma sem afinidade.`);
+      }
+    });
+    if (card.type === ENERGY_CARD_TYPE) {
+      assert.ok(ENERGY_KEYS.includes(card.produces), `${card.name}: bioma de energia inválido.`);
+      assert.ok(card.biomes.includes(card.produces), `${card.name}: fonte fora da afinidade do bioma.`);
+    }
+  });
+
+  [
+    "ema",
+    "lobo-guara",
+    "cipo-de-travessia",
+    "rajada-de-poeira",
+    "neblina-do-cerrado",
+    "vereda-do-cerrado"
+  ].forEach((id) => assert.ok(STARTER_DECK.includes(id), `${id} precisa estar no baralho piloto.`));
+});
+
+test("a partida começa com cinco cartas para cada lado", () => {
+  const engine = new GameEngine();
+
+  engine.startGame();
+
+  assert.equal(engine.state.players.player.hand.length, 5);
+  assert.equal(engine.state.players.computer.hand.length, 5);
+  assert.equal(
+    engine.state.players.player.hand.some((card) => card.type === "Criatura"),
+    true
+  );
+  assert.equal(
+    engine.state.players.player.hand.some((card) => card.type === ENERGY_CARD_TYPE),
+    true
+  );
+  assert.equal(engine.state.players.player.hand.length, 5);
+  assert.equal(engine.state.phase, "discard");
+  assert.ok(engine.state.pendingDrawCard);
+});
+
+test("mãos iniciais sempre incluem uma fonte e uma criatura com custo acessível", () => {
+  for (let iteration = 0; iteration < 25; iteration += 1) {
+    const engine = new GameEngine();
+    engine.startGame();
+    const hand = engine.getPlayer("player").hand;
+    const hasPlayablePair = hand.some((energyCard) =>
+      energyCard.type === ENERGY_CARD_TYPE
+      && hand.some((creature) =>
+        creature.type === "Criatura"
+        && creature.biomes.includes(energyCard.produces)
+        && creature.cost.generic <= 1
+        && creature.cost[energyCard.produces] <= 1
+      )
+    );
+
+    assert.equal(hasPlayablePair, true);
+    engine.cancelScheduledActions();
+  }
+});
+
+test("custos genéricos aceitam qualquer energia sem substituir o custo específico", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  engine.state.activeSide = "player";
+  const player = engine.getPlayer("player");
+  player.energy = makeEnergyPool({ amazonia: 2, cerrado: 1 });
+  const creature = makeCard("generic-cost-creature", {
+    group: "aves-mamiferos",
+    cost: makeCost({ generic: 2, amazonia: 1 })
+  });
+  player.hand = [creature];
+
+  assert.equal(engine.canPlayCard(creature.uid), true);
+  assert.equal(engine.playCardForSide("player", creature), true);
+  assert.deepEqual(player.energy, makeEnergyPool());
+
+  const lockedCreature = makeCard("specific-cost-creature", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  player.energy = makeEnergyPool({ cerrado: 3 });
+  player.hand = [lockedCreature];
+
+  assert.equal(engine.canPlayCard(lockedCreature.uid), false);
+  engine.cancelScheduledActions();
+});
+
+test("a fonte do Cerrado acrescenta energia do bioma correto", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  const player = engine.getPlayer("player");
+  const source = makeTemplateCard("vereda-do-cerrado", "cerrado-source-test");
+  player.hand = [source];
+
+  assert.equal(engine.playCard(source.uid), true);
+  assert.equal(player.sources.cerrado, 1);
+  assert.equal(player.energy.cerrado, 1);
+  engine.cancelScheduledActions();
+});
+
+test("o acessório vegetal permanece ligado e aumenta o ataque da criatura", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const accessory = makeTemplateCard("cipo-de-travessia", "cipo-test");
+  const ally = makeCard("equipped-ally", {
+    owner: "player",
+    x: 1065,
+    y: 250,
+    combatTargetUid: null,
+    combatTargetX: null,
+    combatTargetY: null,
+    tapped: false
+  });
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  player.hand = [accessory];
+  player.creatures = [ally];
+
+  assert.equal(engine.playCard(accessory.uid), true);
+  assert.equal(engine.resolveTargetedCard(ally.uid), true);
+  assert.equal(ally.accessories.length, 1);
+  engine.resolveBaseArrivals();
+
+  assert.equal(computer.equilibrium, 17);
+  engine.cancelScheduledActions();
+});
+
+test("o efeito imediato causa dano e envia criatura derrotada e acessório ao cemitério", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const effect = makeTemplateCard("rajada-de-poeira", "dust-effect-test");
+  const accessory = makeTemplateCard("cipo-de-travessia", "enemy-cipo-test");
+  accessory.owner = "computer";
+  const enemy = makeCard("enemy-to-defeat", {
+    owner: "computer",
+    defense: 2,
+    currentDefense: 2,
+    accessories: [accessory]
+  });
+  player.energy = makeEnergyPool({ amazonia: 1, cerrado: 1 });
+  player.hand = [effect];
+  computer.creatures = [enemy];
+
+  assert.equal(engine.playCard(effect.uid), true);
+  assert.equal(engine.resolveTargetedCard(enemy.uid), true);
+
+  assert.equal(computer.creatures.includes(enemy), false);
+  assert.equal(computer.graveyard.includes(enemy), true);
+  assert.equal(computer.graveyard.includes(accessory), true);
+  assert.equal(player.graveyard.includes(effect), true);
+  engine.cancelScheduledActions();
+});
+
+test("o efeito imediato respeita Regeneração preparada", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const effect = makeTemplateCard("rajada-de-poeira", "dust-regeneration-test");
+  const enemy = makeCard("regenerating-enemy", {
+    owner: "computer",
+    defense: 2,
+    currentDefense: 2,
+    regenerationReady: true
+  });
+  player.energy = makeEnergyPool({ amazonia: 1, cerrado: 1 });
+  player.hand = [effect];
+  computer.creatures = [enemy];
+
+  assert.equal(engine.playCard(effect.uid), true);
+  assert.equal(engine.resolveTargetedCard(enemy.uid), true);
+
+  assert.equal(enemy.currentDefense, enemy.defense);
+  assert.equal(enemy.regenerationReady, false);
+  assert.equal(enemy.tapped, true);
+  assert.equal(computer.creatures.includes(enemy), true);
+  engine.cancelScheduledActions();
+});
+
+test("o Fenômeno desacelera rivais e vai ao cemitério quando expira", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.state.phase = "main";
+  const player = engine.getPlayer("player");
+  const phenomenon = makeTemplateCard("neblina-do-cerrado", "fog-test");
+  const enemy = makeCard("slowed-enemy", {
+    owner: "computer",
+    x: 700,
+    y: 250,
+    combatTargetX: 1000,
+    combatTargetY: 250,
+    combatTargetUid: null,
+    tapped: false
+  });
+  player.energy = makeEnergyPool({ amazonia: 1, cerrado: 1 });
+  player.hand = [phenomenon];
+  engine.getPlayer("computer").creatures = [enemy];
+
+  assert.equal(engine.playCard(phenomenon.uid), true);
+  assert.equal(engine.state.activePhenomena.length, 1);
+  advance(engine, 1000);
+  assert.equal(enemy.x, 725);
+  advance(engine, 7000);
+
+  assert.equal(engine.state.activePhenomena.length, 0);
+  assert.equal(player.graveyard.includes(phenomenon), true);
+  engine.cancelScheduledActions();
+});
+
+test("o jogador descarta uma carta para receber a compra sem passar de cinco", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const discardedCard = player.hand[0];
+  const drawnCard = engine.state.pendingDrawCard;
+
+  assert.equal(engine.discardForDraw(discardedCard.uid), true);
+
+  assert.equal(player.hand.length, 5);
+  assert.equal(player.hand.includes(drawnCard), true);
+  assert.equal(player.graveyard.includes(discardedCard), true);
+  assert.equal(engine.state.pendingDrawCard, null);
+  assert.equal(engine.state.phase, "draw");
+  engine.cancelScheduledActions();
+});
+
+test("o computador descarta automaticamente ao comprar com a mão cheia", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.discardForDraw(engine.getPlayer("player").hand[0].uid);
+  const computer = engine.getPlayer("computer");
+
+  engine.startTurn("computer");
+
+  assert.equal(computer.hand.length, 5);
+  assert.equal(computer.graveyard.length, 1);
+  assert.match(engine.state.message, /descartou .* por limite de mão/);
+  engine.cancelScheduledActions();
+});
+
+test("o jogador redireciona manualmente uma criatura sem virá-la", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("attacker", { owner: "player", x: 160, y: 250 });
+  const target = makeCard("target", { owner: "computer", x: 800, y: 250, tapped: true });
+  engine.getPlayer("player").creatures = [attacker];
+  engine.getPlayer("computer").creatures = [target];
+  engine.state.phase = "attackers";
+  engine.state.activeSide = "player";
+
+  engine.toggleAttacker(attacker.uid);
+  assert.equal(engine.state.selectedCreatureId, attacker.uid);
+  assert.equal(engine.commandSelectedCreature(target.uid), true);
+  engine.confirmAttackers();
+
+  assert.equal(attacker.combatTargetUid, target.uid);
+  assert.equal(Boolean(attacker.tapped), false);
+  assert.equal(engine.state.phase, "second-main");
+  engine.tick(50);
+  assert.ok(attacker.x > 160);
+  assert.equal(attacker.combatTargetUid, target.uid);
+});
+
+test("a criatura selecionada anda até o ponto clicado na velocidade ajustada", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const creature = makeCard("ordered-creature", {
+    owner: "player",
+    x: 160,
+    y: 250,
+    homeX: 160,
+    homeY: 250
+  });
+  engine.getPlayer("player").creatures = [creature];
+
+  assert.equal(engine.selectCreatureForOrder(creature.uid), true);
+  assert.equal(engine.commandSelectedCreatureToPoint(260, 250), true);
+  engine.tick(50);
+
+  assert.equal(creature.x, 162.5);
+  assert.equal(creature.y, 250);
+  assert.equal(creature.tapped, false);
+
+  for (let frame = 0; frame < 60 && creature.combatTargetX !== null; frame += 1) {
+    engine.tick(50);
+  }
+  assert.ok(Math.abs(creature.x - 260) < 0.01);
+  assert.equal(creature.combatTargetX, null);
+  assert.equal(creature.holdPosition, true);
+
+  engine.startTurn("player", false);
+  engine.tick(50);
+  assert.equal(creature.x, 260);
+  assert.equal(creature.combatTargetX, null);
+  assert.equal(engine.selectCreatureForOrder(creature.uid), true);
+  engine.cancelScheduledActions();
+});
+
+test("uma criatura recém-invocada fica virada até o fim do enjoo de invocação", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const creature = makeCard("new-creature", {
+    name: "Criatura nova",
+    cost: makeCost({ amazonia: 1 })
+  });
+  player.energy.amazonia = 1;
+  player.hand = [creature];
+
+  assert.equal(engine.playCardForSide("player", creature), true);
+  engine.tick(50);
+
+  assert.equal(creature.tapped, true);
+  assert.equal(creature.canAttack, false);
+  assert.equal(creature.x, creature.homeX);
+
+  advance(engine, 1550);
+
+  assert.equal(creature.tapped, false);
+  assert.equal(creature.canAttack, true);
+  assert.ok(creature.x > creature.homeX);
+});
+
+test("pular o combate mantém a fase principal disponível até encerrar o turno", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const terrain = {
+    uid: "post-combat-terrain",
+    name: "Fonte de teste",
+    type: ENERGY_CARD_TYPE,
+    produces: "amazonia",
+    cost: {}
+  };
+  engine.state.pendingDrawCard = null;
+  engine.state.pendingDrawResumePhase = null;
+  player.hand = [terrain];
+  engine.state.phase = "attackers";
+
+  engine.confirmAttackers();
+
+  assert.equal(engine.state.phase, "second-main");
+  assert.equal(engine.canPlayCard(terrain.uid), true);
+  assert.equal(engine.playCard(terrain.uid), true);
+  advance(engine, 900);
+  assert.equal(engine.endPlayerTurn(), true);
+  assert.equal(engine.state.phase, "end");
+  engine.cancelScheduledActions();
+});
+
+test("o jogador pode atribuir um bloqueador a um atacante do computador", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("computer-attacker", { canAttack: true });
+  const blocker = makeCard("player-blocker");
+  engine.getPlayer("computer").creatures = [attacker];
+  engine.getPlayer("player").creatures = [blocker];
+  engine.state.activeSide = "computer";
+  engine.state.phase = "blockers";
+  engine.state.attackers = [attacker.uid];
+  engine.state.selectedAttackerId = attacker.uid;
+
+  engine.assignBlocker(blocker.uid);
+  engine.confirmBlocks();
+
+  assert.equal(engine.state.blocks[attacker.uid], blocker.uid);
+  assert.equal(engine.state.phase, "combat-resolution");
+  assert.equal(blocker.combatTargetUid, attacker.uid);
+  assert.equal(Boolean(blocker.tapped), false);
+});
+
+test("cartas de Energia respeitam o cooldown e voltam a ficar disponíveis na mesma fase", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const terrain = {
+    uid: "terrain-test",
+    name: "Fonte de teste",
+    type: ENERGY_CARD_TYPE,
+    produces: "amazonia",
+    cost: {}
+  };
+  player.hand = [terrain];
+  engine.state.phase = "main";
+
+  assert.equal(engine.canPlayCard(terrain.uid), true);
+  assert.equal(engine.playCard(terrain.uid), true);
+  player.hand.push({ ...terrain, uid: "second-terrain-test" });
+  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+  advance(engine, 4000);
+  assert.equal(engine.canPlayCard("second-terrain-test"), true);
+  engine.state.phase = "attackers";
+  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+});
+
+test("cada carta jogada agenda uma compra e a Energia recarrega continuamente", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const terrain = {
+    uid: "draw-after-play",
+    name: "Fonte de teste",
+    type: ENERGY_CARD_TYPE,
+    produces: "amazonia",
+    cost: {}
+  };
+  engine.state.pendingDrawCard = null;
+  engine.state.pendingDrawResumePhase = null;
+  const phenomena = ["draw-phenomenon-1", "draw-phenomenon-2"].map((uid) => ({
+    uid,
+    name: uid,
+    type: "Fenômeno",
+    target: "ally",
+    cost: makeCost(),
+    abilities: [{ kind: "shield", value: 1 }]
+  }));
+  const ally = makeCard("draw-ally");
+  player.creatures = [ally];
+  const expectedDraws = player.deck.slice(-3);
+  player.hand = [terrain, ...phenomena];
+  engine.state.phase = "main";
+
+  assert.equal(engine.playCardForSide("player", terrain), true);
+  assert.equal(player.sources.amazonia, 2);
+  assert.equal(player.energy.amazonia, 2);
+  assert.equal(player.pendingDraws, 1);
+  phenomena.forEach((card) => {
+    assert.equal(engine.playCard(card.uid), true);
+    assert.equal(engine.resolveTargetedCard(ally.uid), true);
+  });
+  assert.equal(player.pendingDraws, 3);
+
+  player.energy.amazonia = 0;
+  advance(engine, 2700);
+  expectedDraws.forEach((card) => assert.equal(player.hand.includes(card), true));
+  advance(engine, 9100);
+  assert.equal(player.energy.amazonia, 2);
+});
+
+test("esgotar o grimório ao comprar encerra a partida com derrota", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  player.deck = [];
+
+  engine.startTurn("player");
+
+  assert.equal(player.lostByDeck, true);
+  assert.equal(engine.state.ended, true);
+  assert.match(engine.state.message, /baralho acabou/);
+});
+
+test("regeneração ativada salva a criatura e a devolve ao invocador", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const defender = makeCard("regenerator", {
+    owner: "player",
+    attack: 1,
+    defense: 3,
+    currentDefense: 3,
+    x: 420,
+    y: 250,
+    homeX: 160,
+    homeY: 250,
+    abilities: [{ kind: "regeneration" }]
+  });
+  const attacker = makeCard("lethal-attacker", {
+    owner: "computer",
+    attack: 3,
+    defense: 1,
+    currentDefense: 1,
+    x: 460,
+    y: 250
+  });
+  engine.getPlayer("player").creatures = [defender];
+  engine.getPlayer("computer").creatures = [attacker];
+  engine.state.clashes = [{ playerUid: defender.uid, computerUid: attacker.uid }];
+
+  assert.equal(engine.selectCreatureForOrder(defender.uid), true);
+  assert.equal(engine.activateRegeneration(defender.uid), true);
+  engine.resolvePendingClashes();
+
+  assert.equal(engine.getPlayer("player").creatures.includes(defender), true);
+  assert.equal(defender.currentDefense, 3);
+  assert.equal(defender.x, 160);
+  assert.equal(defender.tapped, true);
+  assert.equal(defender.regenerationReady, false);
+  assert.equal(engine.getPlayer("computer").creatures.length, 0);
+});
+
+test("Voar exige Voar ou Alcance para bloquear e Muralhas jogadas não marcham", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const flyingAttacker = makeCard("flying-attacker", {
+    owner: "computer",
+    abilities: [{ kind: "flying" }]
+  });
+  const groundBlocker = makeCard("ground-blocker");
+  const reachBlocker = makeCard("reach-blocker", { abilities: [{ kind: "reach" }] });
+  engine.getPlayer("computer").creatures = [flyingAttacker];
+  engine.getPlayer("player").creatures = [groundBlocker, reachBlocker];
+  engine.state.activeSide = "computer";
+  engine.state.phase = "blockers";
+  engine.state.attackers = [flyingAttacker.uid];
+  engine.state.selectedAttackerId = flyingAttacker.uid;
+
+  engine.assignBlocker(groundBlocker.uid);
+  assert.equal(engine.state.blocks[flyingAttacker.uid], undefined);
+  engine.assignBlocker(reachBlocker.uid);
+  assert.equal(engine.state.blocks[flyingAttacker.uid], reachBlocker.uid);
+
+  const groundAttacker = makeCard("ground-attacker", {
+    owner: "player",
+    attack: 4,
+    defense: 4,
+    currentDefense: 4
+  });
+  const flyingDefender = makeCard("flying-defender", {
+    owner: "computer",
+    attack: 2,
+    defense: 5,
+    currentDefense: 5,
+    abilities: [{ kind: "flying" }]
+  });
+  engine.getPlayer("player").creatures = [groundAttacker];
+  engine.getPlayer("computer").creatures = [flyingDefender];
+  engine.state.clashes = [];
+  engine.resolveMovementCollisions();
+  assert.equal(engine.state.clashes.length, 0);
+  engine.state.clashes = [{
+    playerUid: groundAttacker.uid,
+    computerUid: flyingDefender.uid
+  }];
+  engine.resolvePendingClashes();
+  assert.equal(flyingDefender.currentDefense, 5);
+
+  const wall = {
+    uid: "wall",
+    name: "Muralha de teste",
+    type: "Muralha",
+    attack: 0,
+    defense: 7,
+    currentDefense: 7,
+    abilities: [{ kind: "wall" }],
+    cost: makeCost()
+  };
+  const player = engine.getPlayer("player");
+  player.hand = [wall];
+  engine.state.activeSide = "player";
+  engine.state.pendingDrawCard = null;
+  engine.state.phase = "main";
+  assert.equal(engine.playCard(wall.uid), true);
+  advance(engine, 1700);
+  assert.equal(player.creatures.includes(wall), true);
+  assert.equal(wall.x, 160);
+  assert.equal(wall.tapped, false);
+  assert.equal(engine.selectCreatureForOrder(wall.uid), false);
+  engine.state.selectedCreatureId = wall.uid;
+  assert.equal(engine.commandSelectedCreatureToPoint(600, 250), false);
+});
+
+test("pausar conserva a próxima ação da partida até ela ser retomada", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.discardForDraw(engine.getPlayer("player").hand[0].uid);
+
+  engine.togglePause();
+  assert.equal(engine.state.paused, true);
+  assert.equal(engine.timers.size, 0);
+  assert.equal(engine.pausedActions.length, 1);
+
+  engine.togglePause();
+  assert.equal(engine.state.paused, false);
+  assert.equal(engine.timers.size, 1);
+  assert.equal(engine.pausedActions.length, 0);
+  engine.cancelScheduledActions();
+});
+
+test("dano excedente não reduz o Equilíbrio sem atropelar", () => {
+  const engine = new GameEngine();
+  const player = makePlayer("player", "Você");
+  const computer = makePlayer("computer", "Computador");
+  const attacker = makeCard("attacker", { attack: 5, defense: 5, currentDefense: 5 });
+  const blocker = makeCard("blocker", { attack: 1, defense: 4, currentDefense: 4 });
+  attacker.engagedWithUid = blocker.uid;
+  blocker.engagedWithUid = attacker.uid;
+
+  player.creatures = [attacker];
+  computer.creatures = [blocker];
+  engine.state = {
+    players: { player, computer },
+    activeSide: "player",
+    phase: "combat-resolution",
+    ended: false,
+    message: "",
+    history: [],
+    attackers: [attacker.uid],
+    blocks: { [attacker.uid]: blocker.uid },
+    selectedAttackerId: null,
+    selectedAttackers: [],
+    pendingTargetCardId: null,
+    activePhenomena: [],
+    clashes: [{ playerUid: attacker.uid, computerUid: blocker.uid }]
+  };
+
+  engine.startTurn("computer", false);
+
+  assert.equal(computer.equilibrium, 20);
+  assert.equal(computer.creatures.length, 0);
+  assert.equal(computer.graveyard.includes(blocker), true);
+  assert.equal(player.equilibrium, 20);
+  assert.equal(engine.state.phase, "draw");
+});
+
+test("ao atingir o refúgio inimigo, a criatura causa dano e volta virada para casa", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("moving-attacker", {
+    owner: "player",
+    x: 1055,
+    y: 250,
+    homeX: 160,
+    homeY: 250,
+    canAttack: true,
+    combatTargetX: null,
+    combatTargetY: null,
+    combatTargetUid: null
+  });
+  engine.getPlayer("player").creatures = [attacker];
+  engine.state.activeSide = "player";
+  engine.state.phase = "combat-resolution";
+
+  engine.startCombatAnimation();
+  engine.tick(50);
+
+  assert.equal(engine.getPlayer("computer").equilibrium, 18);
+  assert.equal(attacker.tapped, true);
+  assert.equal(attacker.x, attacker.homeX);
+
+  engine.startTurn("player", false);
+
+  assert.equal(attacker.tapped, false);
+  assert.equal(attacker.canAttack, true);
+  assert.ok(attacker.combatTargetX > attacker.x);
+  assert.equal(engine.selectCreatureForOrder(attacker.uid), true);
+  engine.tick(50);
+  assert.ok(attacker.x > attacker.homeX);
+  engine.cancelScheduledActions();
+});
+
+test("criaturas que se encontram continuam lutando visíveis até a virada do turno", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("moving-attacker", {
+    owner: "player",
+    x: 160,
+    y: 180,
+    canAttack: true,
+    attack: 3,
+    defense: 3,
+    currentDefense: 3
+  });
+  const blocker = makeCard("moving-blocker", {
+    owner: "computer",
+    x: 960,
+    y: 320,
+    canAttack: false,
+    attack: 1,
+    defense: 4,
+    currentDefense: 4
+  });
+  engine.getPlayer("player").creatures = [attacker];
+  engine.getPlayer("computer").creatures = [blocker];
+  engine.state.activeSide = "player";
+  engine.state.phase = "combat-resolution";
+  engine.state.attackers = [attacker.uid];
+  engine.state.blocks = { [attacker.uid]: blocker.uid };
+
+  engine.startCombatAnimation();
+  engine.tick(100);
+
+  assert.ok(attacker.x > 160);
+  assert.ok(blocker.x < 960);
+  assert.ok(engine.state.combatAnimation);
+
+  for (let frame = 0; frame < 160 && engine.state.combatAnimation; frame += 1) {
+    engine.tick(100);
+  }
+  assert.equal(engine.state.clashes.length, 1);
+  assert.equal(engine.getPlayer("computer").creatures.length, 1);
+  assert.equal(attacker.currentDefense, 3);
+  assert.equal(blocker.currentDefense, 4);
+  assert.equal(attacker.engagedWithUid, blocker.uid);
+  assert.equal(blocker.engagedWithUid, attacker.uid);
+  assert.equal(attacker.tapped, false);
+  assert.equal(blocker.tapped, false);
+  const clashPosition = { x: attacker.x, y: attacker.y };
+  engine.tick(100);
+  assert.deepEqual({ x: attacker.x, y: attacker.y }, clashPosition);
+
+  engine.startTurn("computer", false);
+
+  assert.equal(attacker.currentDefense, 2);
+  assert.equal(blocker.currentDefense, 1);
+  assert.equal(attacker.tapped, true);
+  assert.equal(blocker.tapped, false);
+});
+
+test("iniciativa só resolve o dano quando o turno vira", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("first-striker", {
+    owner: "player",
+    x: 480,
+    y: 250,
+    attack: 2,
+    defense: 4,
+    currentDefense: 4,
+    abilities: [{ kind: "firstStrike" }]
+  });
+  const blocker = makeCard("blocker", {
+    owner: "computer",
+    x: 520,
+    y: 250,
+    attack: 5,
+    defense: 2,
+    currentDefense: 2
+  });
+  engine.getPlayer("player").creatures = [attacker];
+  engine.getPlayer("computer").creatures = [blocker];
+
+  engine.tick(50);
+
+  assert.equal(engine.getPlayer("computer").creatures.length, 1);
+  assert.equal(blocker.currentDefense, 2);
+  assert.equal(attacker.engagedWithUid, blocker.uid);
+
+  engine.startTurn("computer", false);
+
+  assert.equal(engine.getPlayer("computer").creatures.length, 0);
+  assert.equal(attacker.currentDefense, 4);
+  assert.equal(attacker.tapped, true);
+});
+
+test("atropelar transfere excesso ao virar o turno após o confronto", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("trampler", {
+    owner: "player",
+    x: 480,
+    y: 250,
+    attack: 5,
+    defense: 5,
+    currentDefense: 5,
+    abilities: [{ kind: "trample" }]
+  });
+  const blocker = makeCard("small-blocker", {
+    owner: "computer",
+    x: 520,
+    y: 250,
+    attack: 1,
+    defense: 2,
+    currentDefense: 2
+  });
+  engine.getPlayer("player").creatures = [attacker];
+  engine.getPlayer("computer").creatures = [blocker];
+
+  engine.tick(50);
+
+  assert.equal(engine.getPlayer("computer").equilibrium, 20);
+  assert.equal(engine.getPlayer("computer").creatures.length, 1);
+
+  engine.startTurn("computer", false);
+
+  assert.equal(engine.getPlayer("computer").equilibrium, 17);
+  assert.equal(engine.getPlayer("computer").creatures.length, 0);
+  assert.equal(attacker.currentDefense, 4);
+  assert.equal(attacker.tapped, true);
+});
+
+test("criatura virada não pode bloquear e desvira no início do próprio turno", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const attacker = makeCard("computer-attacker", { canAttack: true });
+  const blocker = makeCard("tapped-blocker", { tapped: true });
+  engine.getPlayer("computer").creatures = [attacker];
+  engine.getPlayer("player").creatures = [blocker];
+  engine.state.activeSide = "computer";
+  engine.state.phase = "blockers";
+  engine.state.attackers = [attacker.uid];
+  engine.state.selectedAttackerId = attacker.uid;
+
+  engine.assignBlocker(blocker.uid);
+  assert.equal(engine.state.blocks[attacker.uid], undefined);
+
+  engine.startTurn("player", false);
+  assert.equal(blocker.tapped, false);
+  assert.equal(blocker.canAttack, true);
+  engine.cancelScheduledActions();
+});
+
+test("iniciativa impede o contra-ataque letal durante a resolução do turno", () => {
+  const engine = new GameEngine();
+  const player = makePlayer("player", "Você");
+  const computer = makePlayer("computer", "Computador");
+  const attacker = makeCard("first-striker", {
+    attack: 2,
+    defense: 4,
+    currentDefense: 4,
+    abilities: [{ kind: "firstStrike" }]
+  });
+  const blocker = makeCard("blocker", { attack: 5, defense: 2, currentDefense: 2 });
+  attacker.engagedWithUid = blocker.uid;
+  blocker.engagedWithUid = attacker.uid;
+  player.creatures = [attacker];
+  computer.creatures = [blocker];
+  engine.state = {
+    players: { player, computer },
+    activeSide: "player",
+    phase: "combat-resolution",
+    ended: false,
+    paused: false,
+    message: "",
+    history: [],
+    attackers: [attacker.uid],
+    blocks: { [attacker.uid]: blocker.uid },
+    selectedAttackerId: null,
+    selectedAttackers: [],
+    pendingTargetCardId: null,
+    activePhenomena: [],
+    pendingDrawCard: null,
+    selectedCreatureId: null,
+    clashes: [{ playerUid: attacker.uid, computerUid: blocker.uid }]
+  };
+
+  engine.startTurn("computer", false);
+
+  assert.equal(computer.creatures.length, 0);
+  assert.equal(attacker.currentDefense, 4);
+});
+
+test("atropelar causa dano excedente ao Equilíbrio após eliminar o bloqueador", () => {
+  const engine = new GameEngine();
+  const player = makePlayer("player", "Você");
+  const computer = makePlayer("computer", "Computador");
+  const attacker = makeCard("trampler", {
+    attack: 5,
+    defense: 5,
+    abilities: [{ kind: "trample" }]
+  });
+  const blocker = makeCard("small-blocker", {
+    attack: 1,
+    defense: 2,
+    currentDefense: 2
+  });
+  attacker.engagedWithUid = blocker.uid;
+  blocker.engagedWithUid = attacker.uid;
+  player.creatures = [attacker];
+  computer.creatures = [blocker];
+  engine.state = {
+    players: { player, computer },
+    activeSide: "player",
+    phase: "combat-resolution",
+    ended: false,
+    paused: false,
+    message: "",
+    history: [],
+    attackers: [attacker.uid],
+    blocks: { [attacker.uid]: blocker.uid },
+    selectedAttackerId: null,
+    selectedAttackers: [],
+    pendingTargetCardId: null,
+    activePhenomena: [],
+    pendingDrawCard: null,
+    selectedCreatureId: null,
+    clashes: [{ playerUid: attacker.uid, computerUid: blocker.uid }]
+  };
+
+  engine.startTurn("computer", false);
+
+  assert.equal(computer.equilibrium, 17);
+  assert.equal(computer.creatures.length, 0);
+});
