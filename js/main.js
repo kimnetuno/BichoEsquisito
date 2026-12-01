@@ -60,7 +60,7 @@ function renderHand(player, state) {
   const key = [
     player.hand.map((card) => card.uid).join(","),
     ENERGY_KEYS.map((group) => player.energy[group]).join(","),
-    Math.ceil(player.sourceCooldownIn / 250),
+    player.energySourcePlayedThisTurn,
     state.pendingTargetCardId,
     state.pendingDrawCard ? state.pendingDrawCard.uid : "",
     state.selectedCreatureId,
@@ -159,9 +159,9 @@ function renderResources(container, player) {
   container.replaceChildren();
   ENERGY_KEYS.forEach((group) => {
     const row = createElement("div", `energy-meter energy-${group}`);
-    const capacity = player.sources[group] * 2;
+    const capacity = player.sources[group];
     const progress = capacity > 0
-      ? Math.min(1, (player.energy[group] + player.energyProgress[group]) / capacity)
+      ? Math.min(1, player.energy[group] / capacity)
       : 0;
     const bar = createElement("span", "energy-bar");
     const fill = createElement("span", "energy-fill");
@@ -190,10 +190,10 @@ function renderSources(container, player) {
       ));
     });
   }
-  const cooldown = player.sourceCooldownIn > 0
-    ? `Próxima fonte de Energia em ${(player.sourceCooldownIn / 1000).toFixed(1)} s`
-    : "Fonte de Energia disponível";
-  container.append(createElement("span", "source-cooldown", cooldown));
+  const sourceStatus = player.energySourcePlayedThisTurn
+    ? "Fonte de Energia já jogada neste turno"
+    : "Você pode jogar 1 fonte de Energia neste turno";
+  container.append(createElement("span", "source-turn-status", sourceStatus));
 }
 
 function renderActivePhenomena(container, state) {
@@ -219,7 +219,7 @@ function phaseDescription(state) {
   if (state.clashes?.length) return "Confronto em andamento — resultado na virada do turno";
   const descriptions = {
     draw: "Fase de compra",
-    energy: "Fase de Energia — fontes recarregam continuamente",
+    energy: "Fase de Energia — recursos renovados para este turno",
     main: "Fase principal — jogue cartas e prepare sua estratégia",
     attackers: "Combate — dê ordens de redirecionamento",
     "cpu-blocking": "As criaturas avançam em tempo real",

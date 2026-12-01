@@ -11,10 +11,7 @@ const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const COMBAT_MOVE_SPEED = 50;
 const DRAW_AFTER_PLAY_MS = 900;
-const ENERGY_RECHARGE_MS = 10000;
-const SOURCE_COOLDOWN_MS = 4000;
 const SUMMONING_DELAY_MS = 1600;
-const ENERGY_PER_SOURCE = 2;
 
 function createEnergyPool() {
   return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
@@ -93,8 +90,7 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, in
     graveyard: [],
     sources: { ...createEnergyPool(), [startingBiome]: 1 },
     energy: { ...createEnergyPool(), [startingBiome]: 1 },
-    energyProgress: createEnergyPool(),
-    sourceCooldownIn: 0,
+    energySourcePlayedThisTurn: false,
     drawIn: 0,
     pendingDraws: 0,
     lostByDeck: false
@@ -329,32 +325,15 @@ export class GameEngine {
       .find((creature) => creature.uid === uid);
   }
 
-  energyCapacity(player, group) {
-    return player.sources[group] * ENERGY_PER_SOURCE;
-  }
-
-  updateEnergy(player, delta) {
-    ENERGY_KEYS.forEach((group) => {
-      const sources = player.sources[group];
-      if (sources <= 0 || player.energy[group] >= this.energyCapacity(player, group)) {
-        player.energyProgress[group] = 0;
-        return;
-      }
-
-      player.energyProgress[group] += (delta * sources) / ENERGY_RECHARGE_MS;
-      while (player.energyProgress[group] >= 1
-        && player.energy[group] < this.energyCapacity(player, group)) {
-        player.energy[group] += 1;
-        player.energyProgress[group] -= 1;
-      }
-    });
-  }
-
   startTurn(side, draw = true) {
     if (!this.state || this.state.ended) return;
     if (this.resolvePendingClashes()) return;
 
     const player = this.getPlayer(side);
+    player.energySourcePlayedThisTurn = false;
+    ENERGY_KEYS.forEach((group) => {
+      player.energy[group] = player.sources[group];
+    });
     this.state.activeSide = side;
     this.state.phase = "draw";
     this.state.pendingTargetCardId = null;
@@ -427,8 +406,8 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "draw") return;
     const player = this.getPlayer(side);
     this.state.phase = "energy";
-    this.state.message = `Fase de Energia: as fontes de ${player.name} continuam recarregando automaticamente.`;
-    this.record(`${player.name} iniciou a fase de Energia com os recursos acumulados.`);
+    this.state.message = `Fase de Energia: as fontes de ${player.name} estão renovadas para este turno.`;
+    this.record(`${player.name} renovou as fontes de Energia para o turno.`);
     this.emit();
     this.schedule(() => this.beginMainPhase(side), PHASE_PAUSE);
   }
@@ -455,7 +434,7 @@ export class GameEngine {
     const player = this.getPlayer("player");
     const card = player.hand.find((heldCard) => heldCard.uid === uid);
     if (!card) return false;
-    if (card.type === ENERGY_CARD_TYPE) return player.sourceCooldownIn <= 0;
+    if (card.type === ENERGY_CARD_TYPE) return !player.energySourcePlayedThisTurn;
     if (isCreatureCard(card)) {
       return player.creatures.length < MAX_FIELD_SIZE && canPay(player, card.cost);
     }
@@ -564,19 +543,18 @@ export class GameEngine {
   playCardForSide(side, card, targetUid = null) {
     const player = this.getPlayer(side);
     if (card.type === ENERGY_CARD_TYPE) {
-      if (player.sourceCooldownIn > 0) return false;
+      if (player.energySourcePlayedThisTurn) return false;
       player.energySources.push(card);
       player.sources[card.produces] += 1;
       player.energy[card.produces] = Math.min(
-        player.sources[card.produces] * ENERGY_PER_SOURCE,
+        player.sources[card.produces],
         player.energy[card.produces] + 1
       );
-      player.energyProgress[card.produces] = 0;
-      player.sourceCooldownIn = SOURCE_COOLDOWN_MS;
+      player.energySourcePlayedThisTurn = true;
       removeFromHand(player, card);
       this.scheduleDrawAfterPlay(player);
-      this.state.message = `${player.name} jogou ${card.name}. A fonte adicionou Energia ${BIOMES[card.produces].label} e recarregará automaticamente.`;
-      this.record(`${this.state.message} A próxima fonte ficará disponível após o tempo de recarga.`);
+      this.state.message = `${player.name} jogou ${card.name} e recebeu 1 Energia ${BIOMES[card.produces].label}.`;
+      this.record(`${this.state.message} Uma fonte de Energia pode ser jogada por turno.`);
       this.onEffect("leaves");
       this.emit();
       return true;
@@ -968,7 +946,7 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== "computer" || this.state.phase !== "main") return;
     const computer = this.getPlayer("computer");
 
-    if (computer.sourceCooldownIn <= 0) {
+    if (!computer.energySourcePlayedThisTurn) {
       const energyCard = this.chooseComputerEnergy();
       if (energyCard) {
         this.playCardForSide("computer", energyCard);
@@ -1150,8 +1128,6 @@ export class GameEngine {
       return false;
     });
     Object.values(this.state.players).forEach((player) => {
-      player.sourceCooldownIn = Math.max(0, player.sourceCooldownIn - frameDelta);
-      this.updateEnergy(player, frameDelta);
       if (player.drawIn > 0 && !this.state.pendingDrawCard) {
         player.drawIn = Math.max(0, player.drawIn - frameDelta);
         if (player.drawIn === 0 && player.pendingDraws > 0) {

@@ -82,8 +82,7 @@ function makePlayer(id, name) {
     graveyard: [],
     sources: makeEnergyPool({ amazonia: 1 }),
     energy: makeEnergyPool({ amazonia: 1 }),
-    energyProgress: makeEnergyPool(),
-    sourceCooldownIn: 0,
+    energySourcePlayedThisTurn: false,
     drawIn: 0,
     pendingDraws: 0,
     lostByDeck: false
@@ -206,6 +205,38 @@ test("custos genéricos aceitam qualquer energia sem substituir o custo específ
   player.hand = [lockedCreature];
 
   assert.equal(engine.canPlayCard(lockedCreature.uid), false);
+  engine.cancelScheduledActions();
+});
+
+test("Energia gasta ao invocar só volta no próximo turno do jogador", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const creature = makeCard("first-creature", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  const secondCreature = makeCard("second-creature", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  player.sources = makeEnergyPool({ amazonia: 1 });
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  player.hand = [creature, secondCreature];
+  engine.state.phase = "main";
+
+  assert.equal(engine.playCardForSide("player", creature), true);
+  assert.equal(player.energy.amazonia, 0);
+  assert.equal(engine.canPlayCard(secondCreature.uid), false);
+
+  engine.cancelScheduledActions();
+  advance(engine, 11000);
+  assert.equal(player.energy.amazonia, 0);
+
+  engine.startTurn("computer", false);
+  assert.equal(player.energy.amazonia, 0);
+  engine.startTurn("player", false);
+  engine.state.phase = "main";
+  assert.equal(player.energy.amazonia, 1);
+  assert.equal(engine.canPlayCard(secondCreature.uid), true);
   engine.cancelScheduledActions();
 });
 
@@ -500,7 +531,7 @@ test("o jogador pode atribuir um bloqueador a um atacante do computador", () => 
   assert.equal(Boolean(blocker.tapped), false);
 });
 
-test("cartas de Energia respeitam o cooldown e voltam a ficar disponíveis na mesma fase", () => {
+test("o jogador pode jogar apenas uma fonte de Energia por turno", () => {
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
@@ -519,12 +550,21 @@ test("cartas de Energia respeitam o cooldown e voltam a ficar disponíveis na me
   player.hand.push({ ...terrain, uid: "second-terrain-test" });
   assert.equal(engine.canPlayCard("second-terrain-test"), false);
   advance(engine, 4000);
+  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+  assert.equal(engine.playCardForSide("player", player.hand[0]), false);
+  engine.state.phase = "second-main";
+  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+
+  engine.startTurn("player", false);
+  engine.state.phase = "main";
+  assert.equal(player.energySourcePlayedThisTurn, false);
   assert.equal(engine.canPlayCard("second-terrain-test"), true);
   engine.state.phase = "attackers";
   assert.equal(engine.canPlayCard("second-terrain-test"), false);
+  engine.cancelScheduledActions();
 });
 
-test("cada carta jogada agenda uma compra e a Energia recarrega continuamente", () => {
+test("a Energia não recarrega durante o turno e renova no início do próximo", () => {
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
@@ -565,7 +605,11 @@ test("cada carta jogada agenda uma compra e a Energia recarrega continuamente", 
   advance(engine, 2700);
   expectedDraws.forEach((card) => assert.equal(player.hand.includes(card), true));
   advance(engine, 9100);
+  assert.equal(player.energy.amazonia, 0);
+
+  engine.startTurn("player", false);
   assert.equal(player.energy.amazonia, 2);
+  engine.cancelScheduledActions();
 });
 
 test("esgotar o grimório ao comprar encerra a partida com derrota", () => {

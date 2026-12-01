@@ -516,7 +516,7 @@ summary:focus-visible {
   border-style: dashed;
 }
 
-.source-cooldown {
+.source-turn-status {
   display: inline-flex;
   align-items: center;
   color: #e4d59f;
