@@ -1,4 +1,4 @@
-import { BIOMES, CARDS_BY_ID, ENERGY_CARD_TYPE, ENERGY_KEYS, MIN_DECK_SIZE, STARTER_DECK, normalizeCard } from "./cards.js";
+import { BIOMES, CARDS_BY_ID, ENERGY_CARD_TYPE, ENERGY_KEYS, INVOKERS, MIN_DECK_SIZE, STARTER_DECK, normalizeCard } from "./cards.js";
 import { canPay, spendEnergy } from "./energy.js";
 
 const OPENING_HAND_SIZE = 5;
@@ -66,7 +66,7 @@ function getDominantDeckBiome(deck) {
   return bestBiome;
 }
 
-function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random) {
+function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, invokerId = null) {
   if (deckIds.length < MIN_DECK_SIZE) {
     throw new Error(`O baralho precisa ter pelo menos ${MIN_DECK_SIZE} cartas.`);
   }
@@ -78,9 +78,11 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random) {
 
   guaranteeOpeningCards(deck);
   const startingBiome = getDominantDeckBiome(deck);
+  const invokerBiome = invokerId && INVOKERS[invokerId] ? invokerId : startingBiome;
   return {
     id,
     name,
+    invoker: { ...INVOKERS[invokerBiome], biome: invokerBiome },
     equilibrium: 20,
     deck,
     hand: [],
@@ -277,10 +279,15 @@ export class GameEngine {
     }
   }
 
-  startGame({ playerDeck = STARTER_DECK, computerDeck = STARTER_DECK } = {}) {
+  startGame({
+    playerDeck = STARTER_DECK,
+    computerDeck = STARTER_DECK,
+    playerInvoker = null,
+    computerInvoker = null
+  } = {}) {
     this.cancelScheduledActions();
-    const player = createPlayer("player", "Você", playerDeck, this.random);
-    const computer = createPlayer("computer", "Computador", computerDeck, this.random);
+    const player = createPlayer("player", "Você", playerDeck, this.random, playerInvoker);
+    const computer = createPlayer("computer", "Computador", computerDeck, this.random, computerInvoker);
     this.dealOpeningHand(player);
     this.dealOpeningHand(computer);
     this.state = {
@@ -916,7 +923,7 @@ export class GameEngine {
     this.state.selectedAttackerId = null;
     this.state.message = blocks
       ? "Ordens de bloqueio definidas. As criaturas continuam avançando em tempo real."
-      : "Nenhum bloqueio ordenado. As criaturas continuam avançando em direção ao refúgio.";
+      : "Nenhum bloqueio ordenado. As criaturas continuam avançando em direção ao invocador.";
     this.emit();
     this.schedule(() => {
       if (!this.state || this.state.ended) return;
@@ -1421,7 +1428,8 @@ export class GameEngine {
           : creature.owner === "player" ? 160 : FIELD_WIDTH - 160;
         creature.y = Number.isFinite(creature.homeY) ? creature.homeY : FIELD_HEIGHT / 2;
         this.clearCreatureTarget(creature);
-        const message = `${creature.name} atingiu o refúgio de ${target.defender.name}, causou ${attack} de dano e voltou virada para perto do invocador.`;
+        const invokerName = target.defender.invoker?.name || target.defender.name;
+        const message = `${creature.name} atingiu o invocador ${invokerName}, causou ${attack} de dano e voltou virada para perto do invocador.`;
         this.record(message);
         this.state.message = message;
         this.onEffect("impact");

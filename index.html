@@ -27,6 +27,17 @@
         <p class="panel-kicker">Duelo por turnos · protótipo</p>
         <h2>A mata precisa de você.</h2>
         <p>Prepare suas fontes de energia e conduza seus bichos pelo campo de batalha.</p>
+        <div class="invoker-picker">
+          <label for="player-invoker">Escolha seu invocador</label>
+          <select id="player-invoker">
+            <option value="amazonia">🔥 Curupira — Amazônia</option>
+            <option value="mata-atlantica">🌊 Iara — Mata Atlântica</option>
+            <option value="caatinga">🐊 Cuca — Caatinga</option>
+            <option value="cerrado">🌪️ Saci — Cerrado</option>
+            <option value="pantanal">🐍 Boitatá — Pantanal</option>
+            <option value="pampa">🐎 Negrinho do Pastoreio — Pampa</option>
+          </select>
+        </div>
         <ol class="rule-list">
           <li><strong>Proteja o Equilíbrio:</strong> ambos começam com 20. Reduza o rival a zero para vencer.</li>
           <li><strong>Conquiste Energia:</strong> jogue fontes nas fases principais e use sua recarga para invocar cartas.</li>
@@ -40,7 +51,7 @@
             <li>Energia Natural é um custo genérico pago com qualquer Energia dos seis biomas.</li>
             <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. Muralhas ficam paradas.</li>
             <li>Crie ordens de bloqueio ao atacar ou defendê-las contra o computador.</li>
-            <li>Ao atingir um refúgio, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
+            <li>Ao atingir o invocador rival, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
           </ul>
         </details>
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>

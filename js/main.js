@@ -275,7 +275,7 @@ function renderHelp(state) {
   } else if (state.phase === "blockers") {
     help.textContent = "Selecione uma criatura rival e depois uma sua desvirada para redirecioná-la e bloquear.";
   } else if (state.combatAnimation) {
-    help.textContent = "Criaturas desviradas avançam em tempo real. Ao atingir o refúgio, atacam e retornam viradas.";
+    help.textContent = "Criaturas desviradas avançam em tempo real. Ao atingir o invocador, atacam e retornam viradas.";
   } else {
     help.textContent = "Criaturas recém-invocadas ficam viradas por alguns instantes antes de marchar. Selecione uma sua para dar ordens.";
   }
@@ -288,6 +288,8 @@ function render(state) {
   statusElement.textContent = state.message;
   document.querySelector("#player-life").textContent = player.equilibrium;
   document.querySelector("#computer-life").textContent = computer.equilibrium;
+  document.querySelector(".player-hud h3").textContent = player.invoker.name;
+  document.querySelector(".opponent-hud h3").textContent = computer.invoker.name;
   document.querySelector("#player-deck").textContent = `Baralho: ${player.deck.length}`;
   document.querySelector("#computer-deck").textContent = `Baralho: ${computer.deck.length}`;
   document.querySelector("#player-unit-count").textContent = player.creatures.length;
@@ -352,7 +354,8 @@ function startGame() {
   lastHistoryKey = "";
   startScreen.hidden = true;
   gameScreen.hidden = false;
-  engine.startGame();
+  const playerInvoker = document.querySelector("#player-invoker")?.value || null;
+  engine.startGame({ playerInvoker });
   createBattleScene();
 }
 

@@ -11,6 +11,8 @@ export class BattleScene extends Phaser.Scene {
     this.orderLines = null;
     this.loadingTextures = new Set();
     this.failedTextures = new Set();
+    this.baseViews = [];
+    this.baseInvokerKey = "";
   }
 
   create() {
@@ -71,8 +73,7 @@ export class BattleScene extends Phaser.Scene {
     river.lineTo(FIELD_WIDTH / 2 + 55, 465);
     river.strokePath();
 
-    this.drawBase(54, FIELD_HEIGHT / 2, "🌳", "SEU REFÚGIO", 0x8eb86b);
-    this.drawBase(FIELD_WIDTH - 54, FIELD_HEIGHT / 2, "🌿", "REFÚGIO RIVAL", 0xd98968);
+    this.drawInvokers();
     this.add.text(FIELD_WIDTH / 2, 28, "CAMPO DA FLORESTA", {
       color: "#d9c982",
       fontFamily: "Arial, sans-serif",
@@ -82,16 +83,42 @@ export class BattleScene extends Phaser.Scene {
     }).setOrigin(0.5);
   }
 
+  drawInvokers() {
+    if (!this.engine.state) return;
+    const player = this.engine.state.players.player;
+    const computer = this.engine.state.players.computer;
+    const key = `${player.invoker.biome}:${computer.invoker.biome}`;
+    if (key === this.baseInvokerKey) return;
+    this.baseInvokerKey = key;
+    this.baseViews.forEach((view) => view.destroy());
+    this.baseViews = [];
+    this.baseViews.push(this.drawBase(
+      54,
+      FIELD_HEIGHT / 2,
+      player.invoker.emoji,
+      player.invoker.name,
+      0x8eb86b
+    ));
+    this.baseViews.push(this.drawBase(
+      FIELD_WIDTH - 54,
+      FIELD_HEIGHT / 2,
+      computer.invoker.emoji,
+      computer.invoker.name,
+      0xd98968
+    ));
+  }
+
   drawBase(x, y, emoji, label, color) {
     const glow = this.add.circle(x, y, 38, color, 0.1).setStrokeStyle(2, color, 0.75);
     glow.setDepth(1);
-    this.add.text(x, y - 4, emoji, { fontSize: "34px" }).setOrigin(0.5).setDepth(1);
-    this.add.text(x, y + 43, label, {
+    const icon = this.add.text(x, y - 4, emoji, { fontSize: "34px" }).setOrigin(0.5).setDepth(1);
+    const name = this.add.text(x, y + 43, label, {
       color: "#e7dfc3",
       fontFamily: "Arial, sans-serif",
       fontSize: "9px",
       fontStyle: "bold"
     }).setOrigin(0.5).setDepth(1);
+    return this.add.container(0, 0, [glow, icon, name]);
   }
 
   handlePointerDown(pointer) {
@@ -351,6 +378,7 @@ export class BattleScene extends Phaser.Scene {
   update() {
     this.engine.tick(this.game.loop.delta);
     if (!this.engine.state) return;
+    this.drawInvokers();
     const creatures = Object.values(this.engine.state.players)
       .flatMap((player) => player.creatures);
     const alive = new Set(creatures.map((creature) => creature.uid));

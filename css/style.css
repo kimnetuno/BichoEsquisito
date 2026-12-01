@@ -205,6 +205,25 @@ summary:focus-visible {
   line-height: 1.55;
 }
 
+.invoker-picker {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  color: #c6c1a8;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.82rem;
+}
+
+.invoker-picker select {
+  min-height: 42px;
+  padding: 8px 36px 8px 11px;
+  color: #f1e7c8;
+  background: #202d23;
+  border: 1px solid rgba(215, 185, 107, 0.48);
+  border-radius: 5px;
+  font: inherit;
+}
+
 .rule-list {
   display: grid;
   gap: 10px;

@@ -7,6 +7,7 @@ import {
   GENERIC_COST_KEY,
   MIN_DECK_SIZE,
   STARTER_DECK,
+  INVOKERS,
   normalizeCard,
   validateCardCatalog
 } from "../js/cards.js";
@@ -1172,5 +1173,20 @@ test("a IA atribui defensores disponíveis contra ameaças do jogador", () => {
   assert.equal(engine.state.blocks[playerAttacker.uid], computerDefender.uid);
   assert.equal(computerDefender.combatTargetUid, playerAttacker.uid);
   assert.equal(computerDefender.holdPosition, false);
+  engine.cancelScheduledActions();
+});
+
+test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () => {
+  assert.deepEqual(
+    Object.keys(INVOKERS),
+    ["amazonia", "mata-atlantica", "caatinga", "cerrado", "pantanal", "pampa"]
+  );
+
+  const engine = new GameEngine();
+  engine.startGame({ playerInvoker: "cerrado" });
+
+  assert.equal(engine.getPlayer("player").invoker.name, "Saci");
+  assert.equal(engine.getPlayer("player").invoker.biome, "cerrado");
+  assert.equal(engine.getPlayer("computer").invoker.name, "Curupira");
   engine.cancelScheduledActions();
 });

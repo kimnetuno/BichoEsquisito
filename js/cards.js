@@ -14,6 +14,15 @@ export const BIOMES = {
   pampa: { label: "Pampa", symbol: "P", color: "pampa" }
 };
 
+export const INVOKERS = {
+  amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia" },
+  "mata-atlantica": { name: "Iara", emoji: "🌊", title: "Guardiã da Mata Atlântica" },
+  caatinga: { name: "Cuca", emoji: "🐊", title: "Guardadora da Caatinga" },
+  cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado" },
+  pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal" },
+  pampa: { name: "Negrinho do Pastoreio", emoji: "🐎", title: "Guardião dos Pampas" }
+};
+
 export const ENERGY_KEYS = Object.keys(BIOMES);
 export const ENERGY_CARD_TYPE = "Energia";
 export const GENERIC_COST_KEY = "generic";
