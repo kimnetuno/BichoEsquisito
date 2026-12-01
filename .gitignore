@@ -1,0 +1,20 @@
+# Dependências
+node_modules/
+
+# Logs e depuração
+*.log
+npm-debug.log*
+
+# Variáveis de ambiente locais
+.env
+.env.*
+
+# Arquivos de sistema operacional e editor
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Artefatos temporários e cobertura
+coverage/
+tmp/
+/dist/

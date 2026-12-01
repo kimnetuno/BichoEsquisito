@@ -1,0 +1,1518 @@
+import { BIOMES, CARDS_BY_ID, ENERGY_CARD_TYPE, ENERGY_KEYS, INVOKERS, MIN_DECK_SIZE, STARTER_DECK, normalizeCard } from "./cards.js";
+import { canPay, spendEnergy } from "./energy.js";
+
+const OPENING_HAND_SIZE = 5;
+const MAX_HAND_SIZE = 5;
+const MAX_FIELD_SIZE = 3;
+const PHASE_PAUSE = 1200;
+const COMPUTER_PAUSE = 2000;
+const TURN_PAUSE = 2200;
+const FIELD_WIDTH = 1120;
+const FIELD_HEIGHT = 500;
+const COMBAT_MOVE_SPEED = 50;
+const DRAW_AFTER_PLAY_MS = 900;
+const ENERGY_RECHARGE_MS = 10000;
+const SOURCE_COOLDOWN_MS = 4000;
+const SUMMONING_DELAY_MS = 1600;
+const ENERGY_PER_SOURCE = 2;
+
+function createEnergyPool() {
+  return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
+}
+
+function shuffle(cards, random) {
+  for (let index = cards.length - 1; index > 0; index -= 1) {
+    const otherIndex = Math.floor(random() * (index + 1));
+    [cards[index], cards[otherIndex]] = [cards[otherIndex], cards[index]];
+  }
+  return cards;
+}
+
+function createCard(template, uid) {
+  const normalized = normalizeCard(template);
+  return {
+    ...normalized,
+    uid,
+    accessories: [],
+    currentDefense: normalized.defense,
+    shield: 0,
+    canAttack: false,
+    tapped: false,
+    regenerationReady: false,
+    summoningSicknessIn: 0,
+    holdPosition: false,
+    engagedWithUid: null,
+    combatTargetX: null,
+    combatTargetY: null,
+    combatTargetUid: null
+  };
+}
+
+function getDominantDeckBiome(deck) {
+  const counts = new Map();
+  deck.forEach((card) => {
+    if (card.type === ENERGY_CARD_TYPE && card.produces) {
+      counts.set(card.produces, (counts.get(card.produces) || 0) + 1);
+    }
+  });
+  let bestBiome = "amazonia";
+  let bestCount = -1;
+  counts.forEach((count, biome) => {
+    if (count > bestCount) {
+      bestBiome = biome;
+      bestCount = count;
+    }
+  });
+  return bestBiome;
+}
+
+function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, invokerId = null) {
+  if (deckIds.length < MIN_DECK_SIZE) {
+    throw new Error(`O baralho precisa ter pelo menos ${MIN_DECK_SIZE} cartas.`);
+  }
+  const deck = shuffle(deckIds.map((cardId, index) => {
+    const template = CARDS_BY_ID.get(cardId);
+    if (!template) throw new Error(`Carta não encontrada no catálogo: ${cardId}.`);
+    return createCard(template, `${id}-${cardId}-${index}-${random().toString(36).slice(2, 8)}`);
+  }), random);
+
+  guaranteeOpeningCards(deck);
+  const startingBiome = getDominantDeckBiome(deck);
+  const invoker = INVOKERS[invokerId]
+    || Object.values(INVOKERS).find((candidate) => candidate.biome === startingBiome)
+    || INVOKERS.amazonia;
+  return {
+    id,
+    name,
+    invoker: { ...invoker },
+    equilibrium: 20,
+    deck,
+    hand: [],
+    creatures: [],
+    energySources: [],
+    graveyard: [],
+    sources: { ...createEnergyPool(), [startingBiome]: 1 },
+    energy: { ...createEnergyPool(), [startingBiome]: 1 },
+    energyProgress: createEnergyPool(),
+    sourceCooldownIn: 0,
+    drawIn: 0,
+    pendingDraws: 0,
+    lostByDeck: false
+  };
+}
+
+function isPlayableStarterPair(energyCard, creature) {
+  return energyCard.type === ENERGY_CARD_TYPE
+    && Boolean(energyCard.produces)
+    && creature.type === "Criatura"
+    && creature.biomes.includes(energyCard.produces)
+    && (creature.cost.generic || 0) <= 1
+    && (creature.cost[energyCard.produces] || 0) <= 1;
+}
+
+function guaranteeOpeningCards(deck) {
+  const openingStart = deck.length - OPENING_HAND_SIZE;
+  const guarantees = [
+    (card) => card.type === ENERGY_CARD_TYPE,
+    (card) => card.type === "Criatura"
+  ];
+
+  guarantees.forEach((matches) => {
+    if (deck.slice(openingStart).some(matches)) return;
+
+    const handIndex = deck.findIndex((card, index) => index >= openingStart && !matches(card));
+    const deckIndex = deck.findIndex((card, index) => index < openingStart && matches(card));
+    if (handIndex < 0 || deckIndex < 0) {
+      throw new Error("Não foi possível preparar uma mão inicial jogável.");
+    }
+    [deck[handIndex], deck[deckIndex]] = [deck[deckIndex], deck[handIndex]];
+  });
+
+  const hasPlayablePair = deck.slice(openingStart).some((energyCard) =>
+    deck.slice(openingStart).some((creature) => isPlayableStarterPair(energyCard, creature))
+  );
+  if (hasPlayablePair) return;
+
+  const energyCard = deck.find((card) =>
+    deck.some((creature) => isPlayableStarterPair(card, creature))
+  );
+  const creatureCard = energyCard && deck.find((card) => isPlayableStarterPair(energyCard, card));
+
+  if (!energyCard || !creatureCard) {
+    throw new Error("Não foi possível preparar uma criatura e sua fonte de energia inicial.");
+  }
+
+  let nextHandIndex = openingStart;
+  [energyCard, creatureCard].forEach((card) => {
+    const cardIndex = deck.indexOf(card);
+    if (cardIndex < openingStart) {
+      [deck[nextHandIndex], deck[cardIndex]] = [deck[cardIndex], deck[nextHandIndex]];
+      nextHandIndex += 1;
+    }
+  });
+}
+
+function isCreatureCard(card) {
+  return card.type === "Criatura" || card.type === "Muralha";
+}
+
+function removeFromHand(player, card) {
+  player.hand = player.hand.filter((heldCard) => heldCard.uid !== card.uid);
+}
+
+function getComputerDiscardValue(card, player) {
+  if (card.type === ENERGY_CARD_TYPE) {
+    const sourceCount = player.energySources.filter((source) => source.produces === card.produces).length;
+    const hasUnmetCreatureCost = player.hand.some((heldCard) =>
+      isCreatureCard(heldCard)
+      && heldCard.cost[card.produces] > sourceCount + (card.produces === "amazonia" ? 1 : 0)
+    );
+    return sourceCount > 0 ? 0 : hasUnmetCreatureCost ? 5 : 1;
+  }
+  if (isCreatureCard(card)) {
+    const totalCost = ENERGY_KEYS.reduce((total, key) => total + (card.cost[key] || 0), card.cost.generic || 0);
+    return (card.attack || 0) + (card.defense || 0) - totalCost;
+  }
+  return 2;
+}
+
+function hasAbility(card, kind) {
+  return (card.abilities || []).some((ability) => ability.kind === kind);
+}
+
+function getAbilityValue(card, kind) {
+  return (card.abilities || [])
+    .filter((ability) => ability.kind === kind)
+    .reduce((total, ability) => total + ability.value, 0);
+}
+
+function isFlying(creature) {
+  return hasAbility(creature, "flying");
+}
+
+function canEngage(attacker, defender) {
+  return !isFlying(defender) || isFlying(attacker) || hasAbility(attacker, "reach");
+}
+
+function isWall(creature) {
+  return creature.type === "Muralha" || hasAbility(creature, "wall");
+}
+
+export class GameEngine {
+  constructor({ onUpdate = () => {}, onEffect = () => {}, random = Math.random } = {}) {
+    this.onUpdate = onUpdate;
+    this.onEffect = onEffect;
+    this.random = random;
+    this.state = null;
+    this.timers = new Set();
+    this.pausedActions = [];
+  }
+
+  schedule(callback, delay) {
+    this.scheduleAction({ callback, remaining: delay, dueAt: 0, timer: null });
+  }
+
+  scheduleAction(action) {
+    if (this.state && this.state.paused) {
+      this.pausedActions.push(action);
+      return;
+    }
+
+    action.dueAt = Date.now() + action.remaining;
+    action.timer = globalThis.setTimeout(() => {
+      this.timers.delete(action);
+      action.timer = null;
+      action.remaining = 0;
+      action.callback();
+    }, action.remaining);
+    this.timers.add(action);
+  }
+
+  cancelScheduledActions() {
+    this.timers.forEach((action) => globalThis.clearTimeout(action.timer));
+    this.timers.clear();
+    this.pausedActions = [];
+  }
+
+  togglePause() {
+    if (!this.state || this.state.ended) return;
+
+    this.state.paused = !this.state.paused;
+    if (this.state.paused) {
+      this.timers.forEach((action) => {
+        globalThis.clearTimeout(action.timer);
+        action.remaining = Math.max(0, action.dueAt - Date.now());
+        action.timer = null;
+        this.pausedActions.push(action);
+      });
+      this.timers.clear();
+    } else {
+      const actions = this.pausedActions.splice(0);
+      actions.forEach((action) => this.scheduleAction(action));
+    }
+
+    this.state.message = this.state.paused ? "Partida pausada." : "Partida retomada.";
+    this.emit();
+  }
+
+  emit() {
+    this.onUpdate(this.state);
+  }
+
+  record(text) {
+    this.state.history.unshift(text);
+    this.state.history = this.state.history.slice(0, 10);
+  }
+
+  drawCard(player) {
+    const card = this.takeCard(player);
+    if (!card) return null;
+    player.hand.push(card);
+    return card;
+  }
+
+  takeCard(player) {
+    return player.deck.pop() || null;
+  }
+
+  dealOpeningHand(player) {
+    for (let count = 0; count < OPENING_HAND_SIZE; count += 1) {
+      this.drawCard(player);
+    }
+  }
+
+  startGame({
+    playerDeck = STARTER_DECK,
+    computerDeck = STARTER_DECK,
+    playerInvoker = null,
+    computerInvoker = null
+  } = {}) {
+    this.cancelScheduledActions();
+    const player = createPlayer("player", "Você", playerDeck, this.random, playerInvoker);
+    const computer = createPlayer("computer", "Computador", computerDeck, this.random, computerInvoker);
+    this.dealOpeningHand(player);
+    this.dealOpeningHand(computer);
+    this.state = {
+      players: { player, computer },
+      activeSide: "player",
+      turnNumber: 0,
+      phase: "draw",
+      paused: false,
+      ended: false,
+      message: "",
+      history: [],
+      elapsed: 0,
+      uiRefreshIn: 0,
+      attackers: [],
+      selectedAttackers: [],
+      blocks: {},
+      selectedAttackerId: null,
+      pendingTargetCardId: null,
+      activePhenomena: [],
+      pendingDrawCard: null,
+      pendingDrawResumePhase: null,
+      combatAnimation: null,
+      selectedCreatureId: null,
+      clashes: []
+    };
+    this.record("A batalha começou. Cada lado recebeu cinco cartas.");
+    this.startTurn("player");
+  }
+
+  getPlayer(side) {
+    return this.state.players[side];
+  }
+
+  getCreature(uid) {
+    return Object.values(this.state.players)
+      .flatMap((player) => player.creatures)
+      .find((creature) => creature.uid === uid);
+  }
+
+  energyCapacity(player, group) {
+    return player.sources[group] * ENERGY_PER_SOURCE;
+  }
+
+  updateEnergy(player, delta) {
+    ENERGY_KEYS.forEach((group) => {
+      const sources = player.sources[group];
+      if (sources <= 0 || player.energy[group] >= this.energyCapacity(player, group)) {
+        player.energyProgress[group] = 0;
+        return;
+      }
+
+      player.energyProgress[group] += (delta * sources) / ENERGY_RECHARGE_MS;
+      while (player.energyProgress[group] >= 1
+        && player.energy[group] < this.energyCapacity(player, group)) {
+        player.energy[group] += 1;
+        player.energyProgress[group] -= 1;
+      }
+    });
+  }
+
+  startTurn(side, draw = true) {
+    if (!this.state || this.state.ended) return;
+    if (this.resolvePendingClashes()) return;
+
+    const player = this.getPlayer(side);
+    this.state.activeSide = side;
+    this.state.phase = "draw";
+    this.state.pendingTargetCardId = null;
+    this.state.pendingDrawCard = null;
+    this.state.pendingDrawResumePhase = null;
+    this.state.selectedAttackerId = null;
+    this.state.selectedCreatureId = null;
+    this.state.selectedAttackers = [];
+    this.state.attackers = [];
+    this.state.blocks = {};
+    player.creatures.forEach((creature) => {
+      if (creature.summoningSicknessIn > 0) {
+        creature.canAttack = false;
+        creature.tapped = true;
+        return;
+      }
+      creature.canAttack = true;
+      creature.tapped = false;
+      if (!Number.isFinite(creature.x)) creature.x = side === "player" ? 160 : FIELD_WIDTH - 160;
+      if (!Number.isFinite(creature.y)) creature.y = FIELD_HEIGHT / 2;
+      if (!Number.isFinite(creature.homeX)) creature.homeX = creature.x;
+      if (!Number.isFinite(creature.homeY)) creature.homeY = creature.y;
+      if (!creature.holdPosition
+        && (!Number.isFinite(creature.combatTargetX) || !Number.isFinite(creature.combatTargetY))) {
+        this.setCreatureBaseTarget(creature);
+      }
+    });
+    this.refreshCombatAnimation();
+
+    if (side === "player") this.state.turnNumber += 1;
+
+    let drawText = "Sua mão inicial está pronta.";
+    const drawnCard = draw ? this.takeCard(player) : null;
+    if (draw && !drawnCard) {
+      player.lostByDeck = true;
+      drawText = "O baralho acabou; nenhuma carta foi comprada.";
+      this.record(`${player.name} perdeu porque não havia cartas para comprar.`);
+      if (this.checkWinner()) return;
+    } else if (draw && player.hand.length >= MAX_HAND_SIZE && side === "player") {
+      this.state.pendingDrawCard = drawnCard;
+      this.state.pendingDrawResumePhase = "draw";
+      this.state.phase = "discard";
+      this.state.message = `Sua mão está cheia. Escolha uma carta para descartar e receber ${drawnCard.name}.`;
+      this.record(`${player.name} comprou ${drawnCard.name}, mas precisa descartar uma carta para manter a mão em cinco.`);
+      this.emit();
+      return;
+    } else if (draw && player.hand.length >= MAX_HAND_SIZE) {
+      const discardedCard = [...player.hand]
+        .sort((left, right) =>
+          getComputerDiscardValue(left, player) - getComputerDiscardValue(right, player)
+        )[0];
+      if (!discardedCard) throw new Error("O computador precisa descartar uma carta para respeitar o limite da mão.");
+      removeFromHand(player, discardedCard);
+      player.graveyard.push(discardedCard);
+      player.hand.push(drawnCard);
+      drawText = `${player.name} comprou ${drawnCard.name} e descartou ${discardedCard.name} por limite de mão.`;
+    } else if (draw) {
+      player.hand.push(drawnCard);
+      drawText = `${player.name} comprou ${drawnCard.name}.`;
+    }
+
+    const turnText = side === "player" ? "Sua vez" : "Agora é o turno do computador";
+    this.state.message = `${turnText}. Fase de compra: ${drawText}`;
+    this.record(`${player.name} iniciou o turno ${this.state.turnNumber}. ${drawText}`);
+    this.emit();
+    this.schedule(() => this.generateTurnEnergy(side), PHASE_PAUSE);
+  }
+
+  generateTurnEnergy(side) {
+    if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "draw") return;
+    const player = this.getPlayer(side);
+    this.state.phase = "energy";
+    this.state.message = `Fase de Energia: as fontes de ${player.name} continuam recarregando automaticamente.`;
+    this.record(`${player.name} iniciou a fase de Energia com os recursos acumulados.`);
+    this.emit();
+    this.schedule(() => this.beginMainPhase(side), PHASE_PAUSE);
+  }
+
+  beginMainPhase(side) {
+    if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "energy") return;
+    const turnText = side === "player" ? "Sua vez" : "Turno do computador";
+    this.state.phase = "main";
+    this.state.message = `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
+    this.emit();
+    if (side === "computer") {
+      this.schedule(() => this.startComputerMain(), COMPUTER_PAUSE);
+    }
+  }
+
+  canPlayCard(uid) {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player"
+      || !["main", "second-main"].includes(this.state.phase)) {
+      return false;
+    }
+    if (this.state.pendingTargetCardId && this.state.pendingTargetCardId !== uid) return false;
+
+    const player = this.getPlayer("player");
+    const card = player.hand.find((heldCard) => heldCard.uid === uid);
+    if (!card) return false;
+    if (card.type === ENERGY_CARD_TYPE) return player.sourceCooldownIn <= 0;
+    if (isCreatureCard(card)) {
+      return player.creatures.length < MAX_FIELD_SIZE && canPay(player, card.cost);
+    }
+    if (!canPay(player, card.cost)) return false;
+    if (card.target === "ally") return player.creatures.length > 0;
+    if (card.target === "enemy") return this.getPlayer("computer").creatures.length > 0;
+    if (card.type === "Fenômeno" && card.durationMs > 0) {
+      return !this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id);
+    }
+    return false;
+  }
+
+  playCard(uid) {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player"
+      || !["main", "second-main"].includes(this.state.phase)) return false;
+    if (this.state.pendingTargetCardId === uid) {
+      this.state.pendingTargetCardId = null;
+      this.state.message = "A escolha do alvo foi cancelada.";
+      this.emit();
+      return true;
+    }
+    if (!this.canPlayCard(uid)) return false;
+    const player = this.getPlayer("player");
+    const card = player.hand.find((heldCard) => heldCard.uid === uid);
+    if (card.target) {
+      this.state.pendingTargetCardId = uid;
+      const targetDescription = card.target === "enemy" ? "rival" : "aliada";
+      this.state.message = `${card.name}: escolha uma criatura ${targetDescription} como alvo.`;
+      this.emit();
+      return true;
+    }
+    return this.playCardForSide("player", card);
+  }
+
+  discardForDraw(uid) {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player" || this.state.phase !== "discard"
+      || !this.state.pendingDrawCard) return false;
+
+    const player = this.getPlayer("player");
+    const discardedCard = player.hand.find((card) => card.uid === uid);
+    if (!discardedCard) return false;
+
+    removeFromHand(player, discardedCard);
+    player.graveyard.push(discardedCard);
+    const drawnCard = this.state.pendingDrawCard;
+    const resumePhase = this.state.pendingDrawResumePhase || "draw";
+    player.hand.push(drawnCard);
+    this.state.pendingDrawCard = null;
+    this.state.pendingDrawResumePhase = null;
+    this.state.phase = resumePhase;
+    if (player.pendingDraws > 0) player.drawIn = DRAW_AFTER_PLAY_MS;
+    this.state.message = `Você descartou ${discardedCard.name} e colocou ${drawnCard.name} na mão.`;
+    this.record(this.state.message);
+    this.emit();
+    if (resumePhase === "draw") this.schedule(() => this.generateTurnEnergy("player"), PHASE_PAUSE);
+    return true;
+  }
+
+  scheduleDrawAfterPlay(player) {
+    player.pendingDraws += 1;
+    if (player.drawIn <= 0) player.drawIn = DRAW_AFTER_PLAY_MS;
+  }
+
+  drawCardForPlayer(player) {
+    if (this.state.ended || player.lostByDeck) return false;
+    const card = this.takeCard(player);
+    if (!card) {
+      player.lostByDeck = true;
+      this.state.message = `${player.name} não conseguiu comprar: o baralho acabou.`;
+      this.record(this.state.message);
+      this.checkWinner();
+      return false;
+    }
+
+    if (player.hand.length >= MAX_HAND_SIZE) {
+      if (player.id === "computer") {
+        const discardedCard = [...player.hand]
+          .sort((left, right) =>
+            getComputerDiscardValue(left, player) - getComputerDiscardValue(right, player)
+          )[0];
+        if (!discardedCard) throw new Error("O computador precisa descartar uma carta para respeitar o limite da mão.");
+        removeFromHand(player, discardedCard);
+        player.graveyard.push(discardedCard);
+        player.hand.push(card);
+        this.state.message = `${player.name} descartou ${discardedCard.name} e recebeu ${card.name}.`;
+        this.record(this.state.message);
+        return true;
+      }
+
+      this.state.pendingDrawCard = card;
+      this.state.pendingDrawResumePhase = this.state.phase;
+      this.state.phase = "discard";
+      this.state.message = `Sua mão está cheia. Descarte uma carta para receber ${card.name}.`;
+      this.record(this.state.message);
+      return true;
+    }
+
+    player.hand.push(card);
+    this.state.message = `${player.name} comprou ${card.name}.`;
+    this.record(this.state.message);
+    return true;
+  }
+
+  playCardForSide(side, card, targetUid = null) {
+    const player = this.getPlayer(side);
+    if (card.type === ENERGY_CARD_TYPE) {
+      if (player.sourceCooldownIn > 0) return false;
+      player.energySources.push(card);
+      player.sources[card.produces] += 1;
+      player.energy[card.produces] = Math.min(
+        player.sources[card.produces] * ENERGY_PER_SOURCE,
+        player.energy[card.produces] + 1
+      );
+      player.energyProgress[card.produces] = 0;
+      player.sourceCooldownIn = SOURCE_COOLDOWN_MS;
+      removeFromHand(player, card);
+      this.scheduleDrawAfterPlay(player);
+      this.state.message = `${player.name} jogou ${card.name}. A fonte adicionou Energia ${BIOMES[card.produces].label} e recarregará automaticamente.`;
+      this.record(`${this.state.message} A próxima fonte ficará disponível após o tempo de recarga.`);
+      this.onEffect("leaves");
+      this.emit();
+      return true;
+    }
+
+    if (card.target) {
+      const targetSide = card.target === "enemy"
+        ? side === "player" ? "computer" : "player"
+        : side;
+      const targetPlayer = this.getPlayer(targetSide);
+      const target = targetPlayer.creatures.find((creature) => creature.uid === targetUid);
+      if (!target || !canPay(player, card.cost)) return false;
+
+      spendEnergy(player, card.cost);
+      removeFromHand(player, card);
+      card.owner = side;
+
+      if (card.type === "Acessório") {
+        target.accessories = target.accessories || [];
+        target.accessories.push(card);
+        this.state.message = `${target.name} foi equipado com ${card.name}.`;
+      } else if (card.type === "Efeito") {
+        const damage = getAbilityValue(card, "damage");
+        const shield = getAbilityValue(card, "shield");
+        if (damage > 0) {
+          applyDamage(target, damage);
+        }
+        if (damage > 0 && target.currentDefense <= 0 && target.regenerationReady) {
+          const opponent = this.getCreature(target.engagedWithUid);
+          target.currentDefense = target.defense;
+          target.regenerationReady = false;
+          target.tapped = true;
+          target.canAttack = false;
+          target.x = Number.isFinite(target.homeX)
+            ? target.homeX
+            : target.owner === "player" ? 160 : FIELD_WIDTH - 160;
+          target.y = Number.isFinite(target.homeY) ? target.homeY : FIELD_HEIGHT / 2;
+          target.engagedWithUid = null;
+          this.clearCreatureTarget(target);
+          if (opponent) {
+            opponent.engagedWithUid = null;
+            opponent.tapped = true;
+            opponent.canAttack = false;
+            this.clearCreatureTarget(opponent);
+          }
+          if (this.state.selectedCreatureId === target.uid) this.state.selectedCreatureId = null;
+          this.state.clashes = this.state.clashes.filter((clash) =>
+            clash.playerUid !== target.uid && clash.computerUid !== target.uid
+          );
+          this.state.message = `${card.name} causou ${damage} de dano, mas ${target.name} regenerou.`;
+        } else if (damage > 0 && target.currentDefense <= 0) {
+          this.defeatCreature(targetPlayer, target);
+          this.state.message = `${card.name} causou ${damage} de dano e derrotou ${target.name}.`;
+        } else if (shield > 0) {
+          target.shield += shield;
+          this.state.message = `${card.name} protegeu ${target.name} com ${shield} de escudo.`;
+        } else {
+          this.state.message = `${card.name} causou ${damage} de dano a ${target.name}.`;
+        }
+        player.graveyard.push(card);
+      } else {
+        target.shield += getAbilityValue(card, "shield");
+        player.graveyard.push(card);
+        this.state.message = `${card.name} protegeu ${target.name} com ${getAbilityValue(card, "shield")} de escudo.`;
+      }
+
+      this.record(this.state.message);
+      this.scheduleDrawAfterPlay(player);
+      this.refreshCombatAnimation();
+      this.onEffect("spell", { side, targetUid: target.uid });
+      this.emit();
+      return true;
+    }
+
+    if (card.type === "Fenômeno" && card.durationMs > 0) {
+      if (!canPay(player, card.cost)
+        || this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id)) return false;
+
+      spendEnergy(player, card.cost);
+      removeFromHand(player, card);
+      this.state.activePhenomena.push({
+        card,
+        side,
+        remainingMs: card.durationMs
+      });
+      this.scheduleDrawAfterPlay(player);
+      this.state.message = `${card.name} alterou o campo por ${Math.ceil(card.durationMs / 1000)} segundos.`;
+      this.record(this.state.message);
+      this.onEffect("spell", { side });
+      this.emit();
+      return true;
+    }
+
+    if (!isCreatureCard(card) || player.creatures.length >= MAX_FIELD_SIZE || !canPay(player, card.cost)) {
+      return false;
+    }
+    spendEnergy(player, card.cost);
+    removeFromHand(player, card);
+
+    card.canAttack = false;
+    card.tapped = true;
+    card.summoningSicknessIn = SUMMONING_DELAY_MS;
+    card.owner = side;
+    if (isWall(card)) {
+      const wallIndex = player.creatures.filter((creature) => isWall(creature)).length;
+      const wallOffset = 250 + wallIndex * 48;
+      card.x = side === "player" ? wallOffset : FIELD_WIDTH - wallOffset;
+      card.y = FIELD_HEIGHT / 2;
+    } else {
+      card.x = side === "player" ? 160 : FIELD_WIDTH - 160;
+      card.y = 115 + (player.creatures.length % 5) * 68;
+    }
+    card.homeX = card.x;
+    card.homeY = card.y;
+    card.combatTargetX = null;
+    card.combatTargetY = null;
+    card.combatTargetUid = null;
+    if (hasAbility(card, "shield")) card.shield += getAbilityValue(card, "shield");
+    player.creatures.push(card);
+    this.scheduleDrawAfterPlay(player);
+    this.refreshCombatAnimation();
+    this.state.message = isWall(card)
+      ? `${player.name} posicionou ${card.name} no corredor de avanço; ela ficará virada por alguns instantes antes de bloquear.`
+      : `${player.name} invocou ${card.name}. Ela ficará virada por alguns instantes antes de avançar.`;
+    this.record(`${this.state.message} ${card.description}`);
+    this.onEffect("spark");
+    this.emit();
+    return true;
+  }
+
+  resolveTargetedCard(targetUid) {
+    if (!this.state || this.state.paused
+      || !["main", "second-main"].includes(this.state.phase)
+      || !this.state.pendingTargetCardId) return false;
+    const player = this.getPlayer("player");
+    const card = player.hand.find((heldCard) => heldCard.uid === this.state.pendingTargetCardId);
+    if (!card || !card.target) return false;
+
+    const played = this.playCardForSide("player", card, targetUid);
+    if (played) {
+      this.state.pendingTargetCardId = null;
+      this.emit();
+    }
+    return played;
+  }
+
+  resolvePhenomenon(targetUid) {
+    return this.resolveTargetedCard(targetUid);
+  }
+
+  defeatCreature(owner, creature) {
+    owner.creatures = owner.creatures.filter((item) => item.uid !== creature.uid);
+    creature.accessories = creature.accessories || [];
+    owner.graveyard.push(creature, ...creature.accessories);
+    creature.accessories = [];
+    if (this.state.selectedCreatureId === creature.uid) this.state.selectedCreatureId = null;
+    Object.values(this.state.players).forEach((player) => {
+      player.creatures.forEach((ally) => {
+        if (ally.combatTargetUid === creature.uid) this.setCreatureBaseTarget(ally);
+        if (ally.engagedWithUid === creature.uid) {
+          ally.engagedWithUid = null;
+          ally.tapped = true;
+          ally.canAttack = false;
+        }
+      });
+    });
+    this.state.clashes = this.state.clashes.filter((clash) =>
+      clash.playerUid !== creature.uid && clash.computerUid !== creature.uid
+    );
+    this.record(`${creature.name} foi derrotada e foi para o cemitério.`);
+    this.refreshCombatAnimation();
+  }
+
+  beginCombat() {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player" || this.state.phase !== "main") return;
+    this.state.phase = "attackers";
+    this.state.pendingTargetCardId = null;
+    this.state.selectedAttackers = [];
+    this.state.selectedCreatureId = null;
+    this.state.message = "Combate: suas criaturas já avançam. Selecione uma delas e uma rival para redirecioná-la.";
+    this.emit();
+  }
+
+  toggleAttacker(uid) {
+    if (!this.state || this.state.paused || this.state.phase !== "attackers"
+      || this.state.activeSide !== "player") return false;
+    return this.selectCreatureForOrder(uid);
+  }
+
+  selectCreatureForOrder(uid) {
+    if (!this.state || this.state.paused || this.state.ended) return false;
+    const creature = this.getPlayer("player").creatures.find((item) => item.uid === uid);
+    if (!creature) return false;
+    const canRegenerate = hasAbility(creature, "regeneration") && !creature.regenerationReady;
+    if (isWall(creature) && !canRegenerate) {
+      this.state.message = `${creature.name} é uma Muralha e permanece no lugar como bloqueadora.`;
+      this.emit();
+      return false;
+    }
+    if (creature.engagedWithUid && !canRegenerate) {
+      this.state.message = `${creature.name} está lutando e só poderá receber uma ordem após a virada do turno.`;
+      this.emit();
+      return false;
+    }
+    if (creature.tapped && !canRegenerate) {
+      this.state.message = `${creature.name} está virada e não pode receber uma nova ordem agora.`;
+      this.emit();
+      return false;
+    }
+
+    this.state.selectedCreatureId = this.state.selectedCreatureId === uid ? null : uid;
+    this.state.message = this.state.selectedCreatureId
+      ? canRegenerate
+        ? `${creature.name} selecionada. Você pode ativar a regeneração antes que ela sofra dano letal.`
+        : `${creature.name} selecionada. Clique numa rival para interceptá-la ou num espaço vazio para mover e manter posição.`
+      : "Ordem manual cancelada.";
+    this.emit();
+    return true;
+  }
+
+  activateRegeneration(uid) {
+    if (!this.state || this.state.paused || this.state.ended) return false;
+    const creature = this.getPlayer("player").creatures.find((item) => item.uid === uid);
+    if (!creature || !hasAbility(creature, "regeneration") || creature.regenerationReady) return false;
+    creature.regenerationReady = true;
+    this.state.message = `${creature.name} preparou a regeneração.`;
+    this.record(this.state.message);
+    this.emit();
+    return true;
+  }
+
+  commandSelectedCreature(targetUid) {
+    if (!this.state || this.state.paused || this.state.ended || !this.state.selectedCreatureId) return false;
+    const creature = this.getPlayer("player").creatures
+      .find((item) => item.uid === this.state.selectedCreatureId);
+    const target = this.getPlayer("computer").creatures
+      .find((item) => item.uid === targetUid);
+    if (!creature || !target || creature.tapped || creature.engagedWithUid || isWall(creature)) return false;
+    if (!canEngage(creature, target)) {
+      this.state.message = `${creature.name} não pode interceptar uma criatura voadora sem Voar ou Alcance.`;
+      this.emit();
+      return false;
+    }
+
+    creature.holdPosition = false;
+    this.setCreatureTarget(creature, target.x, target.y, target.uid);
+    this.state.selectedCreatureId = null;
+    this.state.message = `${creature.name} foi redirecionada em linha reta para ${target.name}.`;
+    this.record(this.state.message);
+    this.refreshCombatAnimation();
+    this.emit();
+    return true;
+  }
+
+  commandSelectedCreatureToPoint(x, y) {
+    if (!this.state || this.state.paused || this.state.ended || !this.state.selectedCreatureId) return false;
+    const creature = this.getPlayer("player").creatures
+      .find((item) => item.uid === this.state.selectedCreatureId);
+    if (!creature || creature.tapped || creature.engagedWithUid || isWall(creature)) return false;
+
+    const targetX = Math.min(Math.max(x, 70), FIELD_WIDTH - 70);
+    const targetY = Math.min(Math.max(y, 55), FIELD_HEIGHT - 55);
+    creature.holdPosition = true;
+    this.setCreatureTarget(creature, targetX, targetY);
+    this.state.selectedCreatureId = null;
+    this.state.message = `${creature.name} recebeu uma ordem de movimento para o ponto escolhido.`;
+    this.record(this.state.message);
+    this.refreshCombatAnimation();
+    this.emit();
+    return true;
+  }
+
+  confirmAttackers() {
+    if (!this.state || this.state.paused || this.state.phase !== "attackers" || this.state.activeSide !== "player") return;
+    this.assignComputerDefenders();
+    this.state.attackers = [];
+    this.state.selectedAttackers = [];
+    this.state.selectedCreatureId = null;
+    this.state.phase = "second-main";
+    this.state.message = "As ordens de combate foram concluídas. As criaturas continuam avançando em tempo real.";
+    this.emit();
+  }
+
+  assignComputerDefenders() {
+    if (!this.state) return;
+    const computer = this.getPlayer("computer");
+    const player = this.getPlayer("player");
+    const playerThreats = player.creatures
+      .filter((creature) => !creature.tapped && !creature.engagedWithUid)
+      .sort((left, right) =>
+        (right.attack + right.currentDefense) - (left.attack + left.currentDefense));
+    const availableDefenders = computer.creatures
+      .filter((creature) =>
+        !creature.tapped
+        && !creature.engagedWithUid
+        && !isWall(creature));
+
+    playerThreats.forEach((attacker) => {
+      const defender = availableDefenders.find((creature) =>
+        canEngage(creature, attacker)
+        && !Object.values(this.state.blocks).includes(creature.uid));
+      if (!defender) return;
+      this.state.blocks[attacker.uid] = defender.uid;
+      defender.holdPosition = false;
+      this.setCreatureTarget(defender, attacker.x, attacker.y, attacker.uid);
+    });
+    this.refreshCombatAnimation();
+  }
+
+  selectAttackerToBlock(uid) {
+    if (!this.state || this.state.paused || this.state.phase !== "blockers" || this.state.activeSide !== "computer") return;
+    if (!this.state.attackers.includes(uid)) return;
+    const attacker = this.getPlayer("computer").creatures.find((creature) => creature.uid === uid);
+    if (!attacker || attacker.tapped || attacker.engagedWithUid) {
+      this.state.message = "Essa criatura já não está avançando e não precisa ser bloqueada.";
+      this.emit();
+      return;
+    }
+    this.state.selectedAttackerId = uid;
+    this.state.message = "Agora clique em uma criatura sua desvirada para redirecioná-la contra essa rival.";
+    this.emit();
+  }
+
+  assignBlocker(blockerUid) {
+    if (!this.state || this.state.paused || this.state.phase !== "blockers" || this.state.activeSide !== "computer") return;
+    const player = this.getPlayer("player");
+    const blocker = player.creatures.find((creature) => creature.uid === blockerUid);
+    const attackerId = this.state.selectedAttackerId;
+    if (!blocker || !attackerId) return;
+    if (blocker.tapped || blocker.engagedWithUid) {
+      this.state.message = `${blocker.name} está virada ou em combate e não pode bloquear agora.`;
+      this.emit();
+      return;
+    }
+    const attacker = this.getPlayer("computer").creatures.find((creature) => creature.uid === attackerId);
+    if (!attacker || attacker.tapped || attacker.engagedWithUid) {
+      this.state.message = "Essa criatura rival já não está avançando.";
+      this.state.selectedAttackerId = null;
+      this.emit();
+      return;
+    }
+    if (!canEngage(blocker, attacker)) {
+      this.state.message = `${blocker.name} não pode bloquear uma criatura voadora sem Voar ou Alcance.`;
+      this.emit();
+      return;
+    }
+    this.state.blocks[attackerId] = blockerUid;
+    if (!isWall(blocker)) this.setCreatureTarget(blocker, attacker.x, attacker.y, attacker.uid);
+    this.state.selectedAttackerId = null;
+    this.state.message = `${blocker.name} foi redirecionada em linha reta para bloquear ${attacker.name}.`;
+    this.record(this.state.message);
+    this.refreshCombatAnimation();
+    this.emit();
+  }
+
+  confirmBlocks() {
+    if (!this.state || this.state.paused || this.state.phase !== "blockers" || this.state.activeSide !== "computer") return;
+    const blocks = Object.keys(this.state.blocks).length;
+    this.state.phase = "combat-resolution";
+    this.state.selectedAttackerId = null;
+    this.state.message = blocks
+      ? "Ordens de bloqueio definidas. As criaturas continuam avançando em tempo real."
+      : "Nenhum bloqueio ordenado. As criaturas continuam avançando em direção ao invocador.";
+    this.emit();
+    this.schedule(() => {
+      if (!this.state || this.state.ended) return;
+      this.state.phase = "end";
+      this.state.message = "O turno do computador terminou. Sua vez começa em instantes.";
+      this.emit();
+      this.schedule(() => this.startTurn("player"), TURN_PAUSE);
+    }, COMPUTER_PAUSE);
+  }
+
+  endPlayerTurn() {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player" || this.state.phase !== "second-main") return false;
+    const player = this.getPlayer("player");
+    if (player.drawIn > 0 || player.pendingDraws > 0 || this.state.pendingDrawCard) return false;
+
+    this.state.phase = "end";
+    this.state.message = "Você encerrou o turno. O computador começará em instantes.";
+    this.emit();
+    this.schedule(() => this.startTurn("computer"), TURN_PAUSE);
+    return true;
+  }
+
+  startComputerMain() {
+    if (!this.state || this.state.ended || this.state.activeSide !== "computer" || this.state.phase !== "main") return;
+    const computer = this.getPlayer("computer");
+
+    if (computer.sourceCooldownIn <= 0) {
+      const energyCard = this.chooseComputerEnergy();
+      if (energyCard) {
+        this.playCardForSide("computer", energyCard);
+        this.schedule(() => this.startComputerMain(), COMPUTER_PAUSE);
+        return;
+      }
+    }
+
+    const card = this.chooseComputerCard();
+    if (card) {
+      let played = false;
+      if (card.target) {
+        const targetSide = card.target === "enemy" ? "player" : "computer";
+        const targetPlayer = this.getPlayer(targetSide);
+        const target = [...targetPlayer.creatures].sort((left, right) => {
+          if (card.type === "Efeito") return left.currentDefense - right.currentDefense;
+          if (card.type === "Acessório") {
+            return (left.accessories || []).length - (right.accessories || []).length;
+          }
+          return right.attack - left.attack;
+        })[0];
+        if (target) played = this.playCardForSide("computer", card, target.uid);
+      } else {
+        played = this.playCardForSide("computer", card);
+      }
+      if (played) {
+        this.schedule(() => this.startComputerMain(), COMPUTER_PAUSE);
+        return;
+      }
+    }
+
+    this.startComputerCombat();
+  }
+
+  chooseComputerEnergy() {
+    const computer = this.getPlayer("computer");
+    const neededGroups = new Map();
+    computer.hand.forEach((card) => {
+      if (!isCreatureCard(card)) return;
+      ENERGY_KEYS.forEach((group) => {
+        if (card.cost[group] > 0) neededGroups.set(group, (neededGroups.get(group) || 0) + 1);
+      });
+    });
+    return computer.hand
+      .filter((card) => card.type === ENERGY_CARD_TYPE)
+      .sort((left, right) => (neededGroups.get(right.produces) || 0) - (neededGroups.get(left.produces) || 0))[0] || null;
+  }
+
+  chooseComputerCard() {
+    const computer = this.getPlayer("computer");
+    const creatureSpaceAvailable = computer.creatures.length < MAX_FIELD_SIZE;
+    const cards = computer.hand.filter((card) => {
+      if (card.target) {
+        const targetPlayer = this.getPlayer(card.target === "enemy" ? "player" : "computer");
+        return targetPlayer.creatures.length > 0 && canPay(computer, card.cost);
+      }
+      if (card.type === "Fenômeno" && card.durationMs > 0) {
+        return !this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id)
+          && canPay(computer, card.cost);
+      }
+      return isCreatureCard(card)
+        && creatureSpaceAvailable
+        && canPay(computer, card.cost);
+    });
+    return cards.sort((left, right) => {
+      const leftCost = ENERGY_KEYS.reduce((total, key) => total + (left.cost[key] || 0), left.cost.generic || 0);
+      const rightCost = ENERGY_KEYS.reduce((total, key) => total + (right.cost[key] || 0), right.cost.generic || 0);
+      const cardValue = (card) => {
+        if (isCreatureCard(card)) return (card.attack || 0) + (card.defense || 0);
+        if (card.type === "Efeito") return 4;
+        if (card.type === "Acessório") return 3;
+        return 2;
+      };
+      const leftValue = cardValue(left) - leftCost;
+      const rightValue = cardValue(right) - rightCost;
+      return rightValue - leftValue;
+    })[0] || null;
+  }
+
+  startComputerCombat() {
+    this.state.phase = "cpu-attack";
+    this.state.message = "As criaturas do computador continuam avançando. Prepare seus bloqueios.";
+    this.emit();
+
+    this.schedule(() => {
+      const computer = this.getPlayer("computer");
+      const player = this.getPlayer("player");
+      this.state.attackers = computer.creatures
+        .filter((creature) => !creature.tapped && !creature.engagedWithUid)
+        .map((creature) => creature.uid);
+      this.state.blocks = {};
+
+      if (this.state.attackers.length === 0
+        || !player.creatures.some((creature) => !creature.tapped && !creature.engagedWithUid)) {
+        this.state.phase = "end";
+        this.state.message = "O computador concluiu o turno. Sua vez começa em instantes.";
+        this.emit();
+        this.schedule(() => this.startTurn("player"), TURN_PAUSE);
+        return;
+      }
+
+      this.state.phase = "blockers";
+      this.state.selectedAttackerId = this.state.attackers[0];
+      this.state.message = `Turno do computador: redirecione suas criaturas para bloquear ou desviar dos avanços rivais.`;
+      this.emit();
+    }, COMPUTER_PAUSE);
+  }
+
+  setCreatureTarget(creature, x, y, targetUid = null) {
+    creature.combatTargetX = x;
+    creature.combatTargetY = y;
+    creature.combatTargetUid = targetUid;
+  }
+
+  setCreatureBaseTarget(creature) {
+    if (isWall(creature)) {
+      this.clearCreatureTarget(creature);
+      return;
+    }
+    const targetX = creature.owner === "player" ? FIELD_WIDTH - 55 : 55;
+    creature.holdPosition = false;
+    this.setCreatureTarget(creature, targetX, FIELD_HEIGHT / 2);
+  }
+
+  clearCreatureTarget(creature) {
+    creature.combatTargetX = null;
+    creature.combatTargetY = null;
+    creature.combatTargetUid = null;
+  }
+
+  refreshCombatAnimation() {
+    if (!this.state) return;
+    const units = Object.values(this.state.players)
+      .flatMap((player) => player.creatures)
+      .filter((creature) => !creature.tapped
+        && Number.isFinite(creature.combatTargetX)
+        && Number.isFinite(creature.combatTargetY))
+      .map((creature) => creature.uid);
+    this.state.combatAnimation = units.length ? { units } : null;
+  }
+
+  startCombatAnimation() {
+    if (!this.state || this.state.ended) return;
+    Object.values(this.state.players).forEach((player) => {
+      player.creatures.forEach((creature) => {
+        if (!Number.isFinite(creature.x)) {
+          creature.x = player.id === "player" ? 160 : FIELD_WIDTH - 160;
+        }
+        if (!Number.isFinite(creature.y)) creature.y = FIELD_HEIGHT / 2;
+        if (!Number.isFinite(creature.homeX)) creature.homeX = creature.x;
+        if (!Number.isFinite(creature.homeY)) creature.homeY = creature.y;
+        if (!isWall(creature) && !creature.tapped && !creature.engagedWithUid && !creature.holdPosition
+          && !Number.isFinite(creature.combatTargetX)) {
+          this.setCreatureBaseTarget(creature);
+        }
+      });
+    });
+    Object.entries(this.state.blocks).forEach(([attackerUid, blockerUid]) => {
+      const attacker = this.getCreature(attackerUid);
+      const blocker = this.getCreature(blockerUid);
+      if (attacker && blocker && !blocker.tapped && !isWall(blocker)) {
+        this.setCreatureTarget(blocker, attacker.x, attacker.y, attacker.uid);
+      }
+    });
+    this.refreshCombatAnimation();
+    this.state.message = "As criaturas marcham em tempo real; só ficam viradas após atacar ou lutar.";
+    this.emit();
+  }
+
+  tick(delta) {
+    if (!this.state || this.state.paused || this.state.ended) return;
+    const frameDelta = Math.min(Math.max(delta, 0), 50);
+    this.state.elapsed += frameDelta;
+    this.state.activePhenomena = this.state.activePhenomena.filter((phenomenon) => {
+      phenomenon.remainingMs = Math.max(0, phenomenon.remainingMs - frameDelta);
+      if (phenomenon.remainingMs > 0) return true;
+      this.getPlayer(phenomenon.side).graveyard.push(phenomenon.card);
+      this.record(`${phenomenon.card.name} deixou de afetar o campo.`);
+      return false;
+    });
+    Object.values(this.state.players).forEach((player) => {
+      player.sourceCooldownIn = Math.max(0, player.sourceCooldownIn - frameDelta);
+      this.updateEnergy(player, frameDelta);
+      if (player.drawIn > 0 && !this.state.pendingDrawCard) {
+        player.drawIn = Math.max(0, player.drawIn - frameDelta);
+        if (player.drawIn === 0 && player.pendingDraws > 0) {
+          player.pendingDraws -= 1;
+          this.drawCardForPlayer(player);
+          if (player.pendingDraws > 0 && !this.state.pendingDrawCard && !this.state.ended) {
+            player.drawIn = DRAW_AFTER_PLAY_MS;
+          }
+        }
+      }
+    });
+    if (this.state.ended) return;
+
+    const creatures = Object.values(this.state.players)
+      .flatMap((player) => player.creatures);
+
+    creatures.forEach((creature) => {
+      if (creature.summoningSicknessIn > 0) {
+        creature.summoningSicknessIn = Math.max(0, creature.summoningSicknessIn - frameDelta);
+        if (creature.summoningSicknessIn === 0) {
+          creature.canAttack = true;
+          creature.tapped = false;
+          if (!creature.holdPosition) this.setCreatureBaseTarget(creature);
+        }
+      }
+      if (creature.tapped || creature.engagedWithUid) return;
+      if (isWall(creature)) return;
+      if (creature.combatTargetUid) {
+        const target = this.getCreature(creature.combatTargetUid);
+        if (target) {
+          creature.combatTargetX = target.x;
+          creature.combatTargetY = target.y;
+        } else {
+          this.setCreatureBaseTarget(creature);
+        }
+      } else if (!Number.isFinite(creature.combatTargetX)
+        || !Number.isFinite(creature.combatTargetY)) {
+        if (creature.holdPosition) return;
+        this.setCreatureBaseTarget(creature);
+      }
+
+      const dx = creature.combatTargetX - creature.x;
+      const dy = creature.combatTargetY - creature.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= 4) {
+        creature.x = creature.combatTargetX;
+        creature.y = creature.combatTargetY;
+        if (!creature.combatTargetUid) this.clearCreatureTarget(creature);
+        return;
+      }
+      const speedMultiplier = this.state.activePhenomena
+        .filter((phenomenon) =>
+          phenomenon.side !== creature.owner && hasAbility(phenomenon.card, "slowEnemy")
+        )
+        .reduce((multiplier, phenomenon) =>
+          multiplier * getAbilityValue(phenomenon.card, "slowEnemy"), 1);
+      const movement = Math.min(
+        distance,
+        COMBAT_MOVE_SPEED * speedMultiplier * (frameDelta / 1000)
+      );
+      creature.x += (dx / distance) * movement;
+      creature.y += (dy / distance) * movement;
+      if (movement >= distance && !creature.combatTargetUid) {
+        this.clearCreatureTarget(creature);
+      }
+    });
+
+    this.resolveMovementCollisions();
+    this.resolveBaseArrivals();
+    this.refreshCombatAnimation();
+    this.state.uiRefreshIn += frameDelta;
+    if (this.state.uiRefreshIn >= 250) {
+      this.state.uiRefreshIn = 0;
+      this.emit();
+    }
+  }
+
+  resolveMovementCollisions() {
+    const playerCreatures = [...this.getPlayer("player").creatures];
+    const computerCreatures = [...this.getPlayer("computer").creatures];
+    const collisionDistance = 42;
+    const engaged = new Set();
+
+    playerCreatures.forEach((playerCreature) => {
+      if (this.state.ended) return;
+      for (const computerCreature of computerCreatures) {
+        if (engaged.has(playerCreature.uid) || engaged.has(computerCreature.uid)) continue;
+        if (playerCreature.tapped && computerCreature.tapped) continue;
+        if (playerCreature.engagedWithUid || computerCreature.engagedWithUid) continue;
+        if (!canEngage(playerCreature, computerCreature)
+          || !canEngage(computerCreature, playerCreature)) continue;
+        if (Math.hypot(
+          playerCreature.x - computerCreature.x,
+          playerCreature.y - computerCreature.y
+        ) <= collisionDistance) {
+          this.queueCreatureClash(playerCreature, computerCreature);
+          engaged.add(playerCreature.uid);
+          engaged.add(computerCreature.uid);
+          break;
+        }
+      }
+    });
+  }
+
+  queueCreatureClash(playerCreature, computerCreature) {
+    if (!this.state || this.state.ended) return;
+    if (playerCreature.engagedWithUid || computerCreature.engagedWithUid) return;
+    if (!Array.isArray(this.state.clashes)) this.state.clashes = [];
+
+    this.clearCreatureTarget(playerCreature);
+    this.clearCreatureTarget(computerCreature);
+    playerCreature.engagedWithUid = computerCreature.uid;
+    computerCreature.engagedWithUid = playerCreature.uid;
+    this.state.clashes.push({
+      playerUid: playerCreature.uid,
+      computerUid: computerCreature.uid
+    });
+    const message = `${playerCreature.name} e ${computerCreature.name} estão lutando. O resultado sai quando o turno virar.`;
+    this.record(message);
+    this.state.message = message;
+    this.refreshCombatAnimation();
+    this.emit();
+  }
+
+  resolvePendingClashes() {
+    if (!this.state || this.state.ended || !this.state.clashes?.length) return false;
+    const player = this.getPlayer("player");
+    const computer = this.getPlayer("computer");
+    const clashes = this.state.clashes.splice(0);
+    const events = [];
+
+    clashes.forEach(({ playerUid, computerUid }) => {
+      if (this.state.ended) return;
+      const playerCreature = this.getCreature(playerUid);
+      const computerCreature = this.getCreature(computerUid);
+      if (!playerCreature || !computerCreature) {
+        const survivor = playerCreature || computerCreature;
+        if (survivor) {
+          survivor.engagedWithUid = null;
+          survivor.tapped = true;
+          survivor.canAttack = false;
+          this.clearCreatureTarget(survivor);
+        }
+        return;
+      }
+      const eventStart = events.length;
+
+      const blocksValues = Object.values(this.state.blocks || {});
+      const isBlocking = (creature, opponent) =>
+        isWall(creature)
+        || blocksValues.includes(creature.uid)
+        || creature.holdPosition
+        || (!blocksValues.includes(opponent.uid)
+          && !isWall(opponent)
+          && !opponent.holdPosition
+          && creature.owner !== this.state.activeSide);
+
+      const playerBlocking = isBlocking(playerCreature, computerCreature);
+      const computerBlocking = isBlocking(computerCreature, playerCreature);
+      const playerAttacking = !isWall(playerCreature) && !playerBlocking;
+      const computerAttacking = !isWall(computerCreature) && !computerBlocking;
+
+      const playerCanHit = canEngage(playerCreature, computerCreature);
+      const computerCanHit = canEngage(computerCreature, playerCreature);
+      const playerBaseAttack = playerCanHit
+        ? getAttackValue(
+          playerCreature,
+          player.creatures.filter((creature) => !creature.tapped).map((creature) => creature.uid),
+          player.creatures,
+          { isAttacking: playerAttacking }
+        )
+        : 0;
+      const computerBaseAttack = computerCanHit
+        ? getAttackValue(
+          computerCreature,
+          computer.creatures.filter((creature) => !creature.tapped).map((creature) => creature.uid),
+          computer.creatures,
+          { isAttacking: computerAttacking }
+        )
+        : 0;
+      const playerBonusDefense = getDefenseBonus(playerCreature, { isBlocking: playerBlocking });
+      const computerBonusDefense = getDefenseBonus(computerCreature, { isBlocking: computerBlocking });
+      const playerDefense = playerCreature.currentDefense
+        + playerCreature.shield
+        + playerBonusDefense;
+      const computerDefense = computerCreature.currentDefense
+        + computerCreature.shield
+        + computerBonusDefense;
+
+      let damageToComputer = playerBaseAttack > computerBonusDefense + computerCreature.shield
+        ? playerBaseAttack + (playerCanHit ? getAbilityValue(playerCreature, "venom") : 0)
+        : playerBaseAttack;
+      let damageToPlayer = computerBaseAttack > playerBonusDefense + playerCreature.shield
+        ? computerBaseAttack + (computerCanHit ? getAbilityValue(computerCreature, "venom") : 0)
+        : computerBaseAttack;
+
+      if (hasAbility(playerCreature, "firstStrike")
+        && !hasAbility(computerCreature, "firstStrike")
+        && damageToComputer >= computerDefense) {
+        damageToPlayer = 0;
+      } else if (hasAbility(computerCreature, "firstStrike")
+        && !hasAbility(playerCreature, "firstStrike")
+        && damageToPlayer >= playerDefense) {
+        damageToComputer = 0;
+      }
+
+      const playerOverflow = playerCanHit && hasAbility(playerCreature, "trample")
+        ? Math.max(0, damageToComputer - computerDefense)
+        : 0;
+      const computerOverflow = computerCanHit && hasAbility(computerCreature, "trample")
+        ? Math.max(0, damageToPlayer - playerDefense)
+        : 0;
+      applyDamage(playerCreature, damageToPlayer, playerBonusDefense);
+      applyDamage(computerCreature, damageToComputer, computerBonusDefense);
+      player.equilibrium = Math.max(0, player.equilibrium - computerOverflow);
+      computer.equilibrium = Math.max(0, computer.equilibrium - playerOverflow);
+
+      [playerCreature, computerCreature].forEach((creature) => {
+        if (creature.currentDefense > 0 || !creature.regenerationReady) return;
+        creature.currentDefense = creature.defense;
+        creature.regenerationReady = false;
+        creature.tapped = true;
+        creature.canAttack = false;
+        creature.x = Number.isFinite(creature.homeX)
+          ? creature.homeX
+          : creature.owner === "player" ? 160 : FIELD_WIDTH - 160;
+        creature.y = Number.isFinite(creature.homeY) ? creature.homeY : FIELD_HEIGHT / 2;
+        events.push(`${creature.name} regenerou e voltou para perto do invocador.`);
+      });
+
+      [playerCreature, computerCreature].forEach((creature) => {
+        creature.engagedWithUid = null;
+        creature.tapped = true;
+        creature.canAttack = false;
+        this.clearCreatureTarget(creature);
+      });
+      if ([playerCreature, computerCreature].some((creature) =>
+        creature.uid === this.state.selectedCreatureId
+      )) {
+        this.state.selectedCreatureId = null;
+      }
+
+      [player, computer].forEach((owner) => {
+        owner.creatures = owner.creatures.filter((creature) => {
+          if (creature.currentDefense > 0) return true;
+          creature.accessories = creature.accessories || [];
+          owner.graveyard.push(creature, ...creature.accessories);
+          creature.accessories = [];
+          events.push(`${creature.name} foi derrotada e foi para o cemitério.`);
+          return false;
+        });
+      });
+
+      events.push(`${playerCreature.name} e ${computerCreature.name} concluíram o confronto: ${damageToPlayer} e ${damageToComputer} de dano. Os sobreviventes ficam virados no local.`);
+      events.slice(eventStart).forEach((event) => this.record(event));
+      this.onEffect("impact");
+      if (this.checkWinner()) return;
+    });
+
+    if (this.state.ended) return true;
+    if (!events.length) return false;
+    this.state.message = events.join(" ");
+    this.refreshCombatAnimation();
+    this.emit();
+    return false;
+  }
+
+  resolveBaseArrivals() {
+    const baseTargets = [
+      { side: "player", x: 55, defender: this.getPlayer("player"), attacker: this.getPlayer("computer") },
+      { side: "computer", x: FIELD_WIDTH - 55, defender: this.getPlayer("computer"), attacker: this.getPlayer("player") }
+    ];
+
+    Object.values(this.state.players).forEach((owner) => {
+      owner.creatures.forEach((creature) => {
+        if (this.state.ended) return;
+        if (creature.tapped || creature.engagedWithUid || creature.combatTargetUid) return;
+        const target = baseTargets.find((base) => base.attacker.id === creature.owner);
+        if (!target || Math.hypot(
+          creature.x - target.x,
+          creature.y - FIELD_HEIGHT / 2
+        ) > 24) return;
+
+        const attack = getAttackValue(creature, [creature.uid], owner.creatures, { isAttacking: true });
+        target.defender.equilibrium = Math.max(0, target.defender.equilibrium - attack);
+        creature.tapped = true;
+        creature.canAttack = false;
+        creature.holdPosition = false;
+        creature.x = Number.isFinite(creature.homeX)
+          ? creature.homeX
+          : creature.owner === "player" ? 160 : FIELD_WIDTH - 160;
+        creature.y = Number.isFinite(creature.homeY) ? creature.homeY : FIELD_HEIGHT / 2;
+        this.clearCreatureTarget(creature);
+        const invokerName = target.defender.invoker?.name || target.defender.name;
+        const message = `${creature.name} atingiu o invocador ${invokerName}, causou ${attack} de dano e voltou virada para perto do invocador.`;
+        this.record(message);
+        this.state.message = message;
+        this.onEffect("impact");
+        if (this.checkWinner()) return;
+        this.emit();
+      });
+    });
+  }
+
+  checkWinner() {
+    const player = this.getPlayer("player");
+    const computer = this.getPlayer("computer");
+    const playerLost = player.equilibrium <= 0 || player.lostByDeck;
+    const computerLost = computer.equilibrium <= 0 || computer.lostByDeck;
+    if (!playerLost && !computerLost) return false;
+
+    this.state.ended = true;
+    this.state.phase = "ended";
+    this.state.message = playerLost && computerLost
+      ? "Empate! Os dois invocadores perderam a batalha."
+      : computerLost
+        ? computer.lostByDeck
+          ? "Você venceu! O baralho do computador acabou."
+          : "Você venceu! A floresta está protegida."
+        : player.lostByDeck
+          ? "O computador venceu: seu baralho acabou."
+          : "O computador venceu desta vez. Tente outra estratégia!";
+    this.record(this.state.message);
+    this.cancelScheduledActions();
+    this.emit();
+    return true;
+  }
+}
+
+export { MAX_HAND_SIZE };
+
+function getAttackValue(creature, attackers, allies, { isAttacking = false } = {}) {
+  const bonusAttack = (creature.abilities || [])
+    .filter((ability) => ability.kind === "bonusAttack" && (ability.trigger !== "attack" || isAttacking))
+    .reduce((total, ability) => total + ability.value, 0);
+  let attack = creature.attack
+    + bonusAttack
+    + (creature.accessories || []).reduce((total, accessory) => total + (accessory.attackBonus || 0), 0);
+  const hasOtherAllyAttacking = attackers.some((uid) => {
+    const ally = allies.find((item) => item.uid === uid);
+    return ally && ally.uid !== creature.uid && (!creature.group || ally.group === creature.group);
+  });
+  if (hasAbility(creature, "swarm") && hasOtherAllyAttacking) attack += getAbilityValue(creature, "swarm") || 1;
+  return attack;
+}
+
+function getDefenseBonus(creature, { isBlocking = false } = {}) {
+  const abilityDefense = (creature.abilities || [])
+    .filter((ability) => ability.kind === "bonusDefense" && (ability.trigger !== "block" || isBlocking))
+    .reduce((total, ability) => total + ability.value, 0);
+  const accessoryDefense = (creature.accessories || [])
+    .reduce((total, accessory) => total + (accessory.defenseBonus || 0), 0);
+  return abilityDefense + accessoryDefense;
+}
+
+function applyDamage(creature, damage, temporaryDefense = 0) {
+  let remainingDamage = damage;
+  const temporaryAbsorbed = Math.min(temporaryDefense, remainingDamage);
+  remainingDamage -= temporaryAbsorbed;
+  const shieldAbsorbed = Math.min(creature.shield, remainingDamage);
+  creature.shield -= shieldAbsorbed;
+  remainingDamage -= shieldAbsorbed;
+  creature.currentDefense = Math.max(0, creature.currentDefense - remainingDamage);
+}
