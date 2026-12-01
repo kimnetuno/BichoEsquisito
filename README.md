@@ -1,6 +1,8 @@
-# Protetores da Floresta
+# BichoEsquisito
 
-Jogo de estratégia em navegador inspirado na fauna, nos biomas e nas lendas brasileiras, com regras e ritmo híbrido de turnos + combate em tempo real inspirados em *Magic: The Gathering* (PS1).
+Jogo de cartas tipo Magic.
+
+Protetores da Floresta é um jogo de estratégia em navegador inspirado na fauna, nos biomas e nas lendas brasileiras, com regras e ritmo híbrido de turnos + combate em tempo real inspirados em *Magic: The Gathering* (PS1).
 
 > **Estado atual:** protótipo jogável local em desenvolvimento (ver [ROADMAP.md](ROADMAP.md)).
 
