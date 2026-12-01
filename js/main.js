@@ -4,7 +4,8 @@ import {
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
   GENERIC_COST_KEY,
-  GENERIC_COST_LABEL
+  GENERIC_COST_LABEL,
+  FOLKLORE_GUIDES
 } from "./cards.js";
 import { BattleScene } from "./battleScene.js";
 
@@ -124,6 +125,13 @@ function renderHand(player, state) {
     if (card.type === "Criatura" || card.type === "Muralha") {
       parts.push(createElement("span", "action-card-stats", `⚔ ${card.attack} · 🛡 ${card.defense}`));
     }
+      if (card.guide && FOLKLORE_GUIDES[card.guide]) {
+        parts.push(createElement(
+          "span",
+          "action-card-guide",
+          `Narrado por ${FOLKLORE_GUIDES[card.guide].name}`
+        ));
+      }
     button.append(...parts);
     handElement.append(button);
   });

@@ -8,6 +8,8 @@ import {
   MIN_DECK_SIZE,
   STARTER_DECK,
   INVOKERS,
+  FOLKLORE_GUIDES,
+  TAXONOMIC_GROUPS,
   normalizeCard,
   validateCardCatalog
 } from "../js/cards.js";
@@ -1174,6 +1176,15 @@ test("a IA atribui defensores disponíveis contra ameaças do jogador", () => {
   assert.equal(computerDefender.combatTargetUid, playerAttacker.uid);
   assert.equal(computerDefender.holdPosition, false);
   engine.cancelScheduledActions();
+});
+
+test("cartas novas seguem escala visual, grupo taxonomico e narrador folclorico", () => {
+  assert.ok(CARD_DATA.length > 32);
+  CARD_DATA.filter((card) => card.guide).forEach((card) => {
+    assert.ok(FOLKLORE_GUIDES[card.guide], `${card.name}: narrador desconhecido.`);
+    assert.equal(card.visualScale, "Visível a olho nu");
+    assert.ok(card.group && TAXONOMIC_GROUPS[card.group], `${card.name}: grupo taxonômico inválido.`);
+  });
 });
 
 test("cada bioma possui invocador e o jogador pode escolhê-lo ao iniciar", () => {

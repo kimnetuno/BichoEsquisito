@@ -63,6 +63,8 @@ npm ci
      name: "Capivara",
      scientificName: "Hydrochoerus hydrochaeris",
      group: "aves-mamiferos",
+     guide: "caipora",
+     visualScale: "Visível a olho nu",
      biomes: ["pantanal", "cerrado"],
      cost: { generic: 1, pantanal: 1 },
      type: "Criatura",
