@@ -683,11 +683,50 @@ test("Voar exige Voar ou Alcance para bloquear e Muralhas jogadas não marcham",
   assert.equal(engine.playCard(wall.uid), true);
   advance(engine, 1700);
   assert.equal(player.creatures.includes(wall), true);
-  assert.equal(wall.x, 160);
+  assert.equal(wall.x, 250);
+  assert.equal(wall.y, 250);
   assert.equal(wall.tapped, false);
   assert.equal(engine.selectCreatureForOrder(wall.uid), false);
   engine.state.selectedCreatureId = wall.uid;
   assert.equal(engine.commandSelectedCreatureToPoint(600, 250), false);
+});
+
+test("Barreira de Taquara bloqueia criatura inimiga no corredor central", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const computer = engine.getPlayer("computer");
+  const wall = makeTemplateCard("barreira-de-taquara", "taquara-wall-path");
+  player.hand = [wall];
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  engine.state.phase = "main";
+
+  assert.equal(engine.playCard(wall.uid), true);
+  assert.equal(wall.x, 250);
+  assert.equal(wall.y, 250);
+  advance(engine, 1700);
+
+  const attacker = makeCard("computer-path-attacker", {
+    owner: "computer",
+    x: 380,
+    y: 250,
+    homeX: 960,
+    homeY: 250,
+    tapped: false,
+    canAttack: true,
+    combatTargetX: 55,
+    combatTargetY: 250
+  });
+  computer.creatures = [attacker];
+
+  for (let frame = 0; frame < 60 && engine.state.clashes.length === 0; frame += 1) {
+    engine.tick(50);
+  }
+
+  assert.equal(engine.state.clashes.length, 1);
+  assert.equal(engine.state.clashes[0].playerUid, wall.uid);
+  assert.equal(engine.state.clashes[0].computerUid, attacker.uid);
+  engine.cancelScheduledActions();
 });
 
 test("pausar conserva a próxima ação da partida até ela ser retomada", () => {

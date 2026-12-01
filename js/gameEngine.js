@@ -680,8 +680,15 @@ export class GameEngine {
     card.tapped = true;
     card.summoningSicknessIn = SUMMONING_DELAY_MS;
     card.owner = side;
-    card.x = side === "player" ? 160 : FIELD_WIDTH - 160;
-    card.y = 115 + (player.creatures.length % 5) * 68;
+    if (isWall(card)) {
+      const wallIndex = player.creatures.filter((creature) => isWall(creature)).length;
+      const wallOffset = 250 + wallIndex * 48;
+      card.x = side === "player" ? wallOffset : FIELD_WIDTH - wallOffset;
+      card.y = FIELD_HEIGHT / 2;
+    } else {
+      card.x = side === "player" ? 160 : FIELD_WIDTH - 160;
+      card.y = 115 + (player.creatures.length % 5) * 68;
+    }
     card.homeX = card.x;
     card.homeY = card.y;
     card.combatTargetX = null;
@@ -691,7 +698,9 @@ export class GameEngine {
     player.creatures.push(card);
     this.scheduleDrawAfterPlay(player);
     this.refreshCombatAnimation();
-    this.state.message = `${player.name} invocou ${card.name}. Ela ficará virada por alguns instantes antes de avançar.`;
+    this.state.message = isWall(card)
+      ? `${player.name} posicionou ${card.name} no corredor de avanço; ela ficará virada por alguns instantes antes de bloquear.`
+      : `${player.name} invocou ${card.name}. Ela ficará virada por alguns instantes antes de avançar.`;
     this.record(`${this.state.message} ${card.description}`);
     this.onEffect("spark");
     this.emit();
