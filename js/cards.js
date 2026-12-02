@@ -248,7 +248,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "☀️"
@@ -263,7 +263,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🐜"
@@ -278,7 +278,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🐾"
@@ -293,7 +293,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🕸️"
@@ -307,7 +307,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Cerrado e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Cerrado e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "cerrado",
     image: "",
     emoji: "🌾"
@@ -410,7 +410,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "mata-atlantica",
     image: "",
     emoji: "💧"
@@ -439,7 +439,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "caatinga",
     image: "",
     emoji: "🌵"
@@ -468,7 +468,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "pantanal",
     image: "",
     emoji: "🪷"
@@ -512,7 +512,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "pampa",
     image: "",
     emoji: "🌿"
