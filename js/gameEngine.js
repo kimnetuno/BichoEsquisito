@@ -10,7 +10,6 @@ const TURN_PAUSE = 2200;
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const COMBAT_MOVE_SPEED = 50;
-const DRAW_AFTER_PLAY_MS = 900;
 const SUMMONING_DELAY_MS = 1600;
 
 function createEnergyPool() {
@@ -88,11 +87,9 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, in
     creatures: [],
     energySources: [],
     graveyard: [],
-    sources: { ...createEnergyPool(), [startingBiome]: 1 },
-    energy: { ...createEnergyPool(), [startingBiome]: 1 },
+    sources: createEnergyPool(),
+    energy: createEnergyPool(),
     energySourcePlayedThisTurn: false,
-    drawIn: 0,
-    pendingDraws: 0,
     lostByDeck: false
   };
 }
@@ -161,7 +158,7 @@ function getComputerDiscardValue(card, player) {
     const sourceCount = player.energySources.filter((source) => source.produces === card.produces).length;
     const hasUnmetCreatureCost = player.hand.some((heldCard) =>
       isCreatureCard(heldCard)
-      && heldCard.cost[card.produces] > sourceCount + (card.produces === "amazonia" ? 1 : 0)
+      && heldCard.cost[card.produces] > sourceCount
     );
     return sourceCount > 0 ? 0 : hasUnmetCreatureCost ? 5 : 1;
   }
@@ -312,7 +309,7 @@ export class GameEngine {
       clashes: []
     };
     this.record("A batalha começou. Cada lado recebeu cinco cartas.");
-    this.startTurn("player");
+    this.startTurn("player", false);
   }
 
   getPlayer(side) {
@@ -487,56 +484,10 @@ export class GameEngine {
     this.state.pendingDrawCard = null;
     this.state.pendingDrawResumePhase = null;
     this.state.phase = resumePhase;
-    if (player.pendingDraws > 0) player.drawIn = DRAW_AFTER_PLAY_MS;
     this.state.message = `Você descartou ${discardedCard.name} e colocou ${drawnCard.name} na mão.`;
     this.record(this.state.message);
     this.emit();
     if (resumePhase === "draw") this.schedule(() => this.generateTurnEnergy("player"), PHASE_PAUSE);
-    return true;
-  }
-
-  scheduleDrawAfterPlay(player) {
-    player.pendingDraws += 1;
-    if (player.drawIn <= 0) player.drawIn = DRAW_AFTER_PLAY_MS;
-  }
-
-  drawCardForPlayer(player) {
-    if (this.state.ended || player.lostByDeck) return false;
-    const card = this.takeCard(player);
-    if (!card) {
-      player.lostByDeck = true;
-      this.state.message = `${player.name} não conseguiu comprar: o baralho acabou.`;
-      this.record(this.state.message);
-      this.checkWinner();
-      return false;
-    }
-
-    if (player.hand.length >= MAX_HAND_SIZE) {
-      if (player.id === "computer") {
-        const discardedCard = [...player.hand]
-          .sort((left, right) =>
-            getComputerDiscardValue(left, player) - getComputerDiscardValue(right, player)
-          )[0];
-        if (!discardedCard) throw new Error("O computador precisa descartar uma carta para respeitar o limite da mão.");
-        removeFromHand(player, discardedCard);
-        player.graveyard.push(discardedCard);
-        player.hand.push(card);
-        this.state.message = `${player.name} descartou ${discardedCard.name} e recebeu ${card.name}.`;
-        this.record(this.state.message);
-        return true;
-      }
-
-      this.state.pendingDrawCard = card;
-      this.state.pendingDrawResumePhase = this.state.phase;
-      this.state.phase = "discard";
-      this.state.message = `Sua mão está cheia. Descarte uma carta para receber ${card.name}.`;
-      this.record(this.state.message);
-      return true;
-    }
-
-    player.hand.push(card);
-    this.state.message = `${player.name} comprou ${card.name}.`;
-    this.record(this.state.message);
     return true;
   }
 
@@ -552,7 +503,6 @@ export class GameEngine {
       );
       player.energySourcePlayedThisTurn = true;
       removeFromHand(player, card);
-      this.scheduleDrawAfterPlay(player);
       this.state.message = `${player.name} jogou ${card.name} e recebeu 1 Energia ${BIOMES[card.produces].label}.`;
       this.record(`${this.state.message} Uma fonte de Energia pode ser jogada por turno.`);
       this.onEffect("leaves");
@@ -622,7 +572,6 @@ export class GameEngine {
       }
 
       this.record(this.state.message);
-      this.scheduleDrawAfterPlay(player);
       this.refreshCombatAnimation();
       this.onEffect("spell", { side, targetUid: target.uid });
       this.emit();
@@ -640,7 +589,6 @@ export class GameEngine {
         side,
         remainingMs: card.durationMs
       });
-      this.scheduleDrawAfterPlay(player);
       this.state.message = `${card.name} alterou o campo por ${Math.ceil(card.durationMs / 1000)} segundos.`;
       this.record(this.state.message);
       this.onEffect("spell", { side });
@@ -674,7 +622,6 @@ export class GameEngine {
     card.combatTargetUid = null;
     if (hasAbility(card, "shield")) card.shield += getAbilityValue(card, "shield");
     player.creatures.push(card);
-    this.scheduleDrawAfterPlay(player);
     this.refreshCombatAnimation();
     this.state.message = isWall(card)
       ? `${player.name} posicionou ${card.name} no corredor de avanço; ela ficará virada por alguns instantes antes de bloquear.`
@@ -932,8 +879,7 @@ export class GameEngine {
   endPlayerTurn() {
     if (!this.state || this.state.ended || this.state.paused
       || this.state.activeSide !== "player" || this.state.phase !== "second-main") return false;
-    const player = this.getPlayer("player");
-    if (player.drawIn > 0 || player.pendingDraws > 0 || this.state.pendingDrawCard) return false;
+    if (this.state.pendingDrawCard) return false;
 
     this.state.phase = "end";
     this.state.message = "Você encerrou o turno. O computador começará em instantes.";
@@ -1126,18 +1072,6 @@ export class GameEngine {
       this.getPlayer(phenomenon.side).graveyard.push(phenomenon.card);
       this.record(`${phenomenon.card.name} deixou de afetar o campo.`);
       return false;
-    });
-    Object.values(this.state.players).forEach((player) => {
-      if (player.drawIn > 0 && !this.state.pendingDrawCard) {
-        player.drawIn = Math.max(0, player.drawIn - frameDelta);
-        if (player.drawIn === 0 && player.pendingDraws > 0) {
-          player.pendingDraws -= 1;
-          this.drawCardForPlayer(player);
-          if (player.pendingDraws > 0 && !this.state.pendingDrawCard && !this.state.ended) {
-            player.drawIn = DRAW_AFTER_PLAY_MS;
-          }
-        }
-      }
     });
     if (this.state.ended) return;
 

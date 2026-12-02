@@ -255,8 +255,7 @@ function renderPhaseActions(state) {
     button.type = "button";
     button.dataset.action = action;
     if (action === "end-turn") {
-      const player = state.players.player;
-      button.disabled = player.drawIn > 0 || player.pendingDraws > 0;
+      button.disabled = Boolean(state.pendingDrawCard);
     }
     phaseActions.append(button);
   }
