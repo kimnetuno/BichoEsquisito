@@ -93,6 +93,15 @@ function advance(engine, milliseconds) {
   }
 }
 
+function runScheduledAction(engine, delay) {
+  const action = [...engine.timers].find((scheduled) => scheduled.remaining === delay);
+  assert.ok(action, `Ação agendada de ${delay} ms precisa existir.`);
+  globalThis.clearTimeout(action.timer);
+  engine.timers.delete(action);
+  action.timer = null;
+  action.callback();
+}
+
 test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energia", () => {
   const sourceCount = STARTER_DECK.filter((id) =>
     CARD_DATA.find((card) => card.id === id)?.type === ENERGY_CARD_TYPE
@@ -489,6 +498,51 @@ test("uma criatura recém-invocada fica virada até o fim do enjoo de invocaçã
   assert.ok(creature.x > creature.homeX);
 });
 
+test("formação distribui criaturas em faixas e reserva o centro para Muralhas", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  player.energy.amazonia = 3;
+  const firstAttacker = makeCard("formation-attacker-one");
+  const secondAttacker = makeCard("formation-attacker-two");
+  const wall = makeCard("formation-wall", { type: "Muralha" });
+
+  assert.equal(engine.playCardForSide("player", firstAttacker), true);
+  assert.equal(engine.playCardForSide("player", secondAttacker), true);
+  assert.deepEqual(
+    [firstAttacker.homeY, secondAttacker.homeY],
+    [165, 335]
+  );
+  assert.equal(engine.playCardForSide("player", wall), true);
+
+  assert.equal(wall.homeY, 250);
+  assert.equal(new Set(player.creatures.map((creature) => creature.homeY)).size, 3);
+  engine.cancelScheduledActions();
+});
+
+test("criaturas invocadas após uma Muralha ocupam as faixas laterais", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  player.energy.amazonia = 3;
+  const wall = makeCard("center-wall", { type: "Muralha" });
+  const firstAttacker = makeCard("side-attacker-one");
+  const secondAttacker = makeCard("side-attacker-two");
+
+  assert.equal(engine.playCardForSide("player", wall), true);
+  assert.equal(engine.playCardForSide("player", firstAttacker), true);
+  assert.equal(engine.playCardForSide("player", secondAttacker), true);
+
+  assert.deepEqual(
+    player.creatures.map((creature) => creature.homeY),
+    [250, 165, 335]
+  );
+  assert.equal(new Set(player.creatures.map((creature) => creature.homeY)).size, 3);
+  engine.cancelScheduledActions();
+});
+
 test("pular o combate mantém a fase principal disponível até encerrar o turno", () => {
   const engine = new GameEngine();
   engine.startGame();
@@ -529,12 +583,54 @@ test("o jogador pode atribuir um bloqueador a um atacante do computador", () => 
   engine.state.selectedAttackerId = attacker.uid;
 
   engine.assignBlocker(blocker.uid);
-  engine.confirmBlocks();
 
   assert.equal(engine.state.blocks[attacker.uid], blocker.uid);
-  assert.equal(engine.state.phase, "combat-resolution");
+  assert.equal(engine.state.phase, "blockers");
   assert.equal(blocker.combatTargetUid, attacker.uid);
   assert.equal(Boolean(blocker.tapped), false);
+  engine.cancelScheduledActions();
+});
+
+test("turno do jogador avança sozinho após inatividade e reinicia o prazo após uma ordem", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  engine.state.phase = "energy";
+  engine.state.activeSide = "player";
+  engine.beginMainPhase("player");
+  const originalTimeout = engine.playerTurnTimeout;
+  const creature = makeCard("idle-timeout-creature", { owner: "player" });
+  engine.getPlayer("player").creatures = [creature];
+
+  assert.equal(engine.selectCreatureForOrder(creature.uid), true);
+  assert.notEqual(engine.playerTurnTimeout, originalTimeout);
+
+  runScheduledAction(engine, 30000);
+
+  assert.equal(engine.state.phase, "end");
+  assert.equal(engine.state.activeSide, "player");
+  assert.equal(engine.playerTurnTimeout, null);
+  engine.cancelScheduledActions();
+});
+
+test("a fase de bloqueio avança automaticamente sem botão de confirmação", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const attacker = makeCard("timeout-attacker", { owner: "computer" });
+  const blocker = makeCard("timeout-blocker", { owner: "player" });
+  engine.getPlayer("computer").creatures = [attacker];
+  engine.getPlayer("player").creatures = [blocker];
+  engine.state.activeSide = "computer";
+  engine.state.phase = "blockers";
+  engine.state.attackers = [attacker.uid];
+  engine.resetBlockResolutionTimeout();
+
+  runScheduledAction(engine, 15000);
+
+  assert.equal(engine.state.phase, "combat-resolution");
+  assert.equal(engine.blockResolutionTimeout, null);
+  engine.cancelScheduledActions();
 });
 
 test("o jogador pode jogar apenas uma fonte por turno, mesmo de outro bioma", () => {
@@ -671,6 +767,56 @@ test("regeneração ativada salva a criatura e a devolve ao invocador", () => {
   assert.equal(defender.tapped, true);
   assert.equal(defender.regenerationReady, false);
   assert.equal(engine.getPlayer("computer").creatures.length, 0);
+});
+
+test("criaturas voadoras podem bloquear criaturas terrestres, mas não o contrário", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const perereca = makeCard("perereca-sapo-da-mao", {
+    owner: "player",
+    attack: 1,
+    defense: 3,
+    currentDefense: 3,
+    abilities: [{ kind: "flying" }],
+    x: 560,
+    y: 250
+  });
+  const groundAttacker = makeCard("ground-attacker", {
+    owner: "computer",
+    attack: 2,
+    defense: 2,
+    currentDefense: 2,
+    x: 520,
+    y: 250
+  });
+  engine.getPlayer("player").creatures = [perereca];
+  engine.getPlayer("computer").creatures = [groundAttacker];
+  engine.state.blocks[groundAttacker.uid] = perereca.uid;
+
+  engine.resolveMovementCollisions();
+
+  assert.equal(engine.state.clashes.length, 1);
+  assert.equal(perereca.engagedWithUid, groundAttacker.uid);
+  assert.equal(groundAttacker.engagedWithUid, perereca.uid);
+
+  const flyingAttacker = makeCard("flying-attacker", {
+    owner: "computer",
+    abilities: [{ kind: "flying" }]
+  });
+  const groundBlocker = makeCard("ground-blocker", {
+    owner: "player"
+  });
+  engine.getPlayer("computer").creatures = [flyingAttacker];
+  engine.getPlayer("player").creatures = [groundBlocker];
+  engine.state.blocks = {};
+  engine.state.selectedAttackerId = flyingAttacker.uid;
+  engine.state.phase = "blockers";
+  engine.state.activeSide = "computer";
+  engine.state.attackers = [flyingAttacker.uid];
+
+  engine.assignBlocker(groundBlocker.uid);
+  assert.equal(engine.state.blocks[flyingAttacker.uid], undefined);
+  assert.match(engine.state.message, /não pode bloquear uma criatura voadora sem Voar ou Alcance/);
 });
 
 test("Voar exige Voar ou Alcance para bloquear e Muralhas jogadas não marcham", () => {

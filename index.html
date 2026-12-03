@@ -50,8 +50,8 @@
           <ul>
             <li>O jogador inicial não compra no primeiro turno. Depois, compre uma carta no início de cada turno; jogar cartas não compra cartas. A mão comporta até cinco; se estiver cheia, descarte uma.</li>
             <li>Energia Natural é um custo genérico pago com qualquer Energia dos seis biomas.</li>
-            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. Muralhas ficam paradas.</li>
-            <li>Crie ordens de bloqueio ao atacar ou defendê-las contra o computador.</li>
+            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. As criaturas ocupam faixas separadas; Muralhas priorizam o centro e as demais, as laterais. Muralhas ficam paradas.</li>
+            <li>Bloqueie clicando em uma criatura rival e depois em uma sua desvirada; Voar e Alcance determinam quais criaturas podem bloquear.</li>
             <li>Ao atingir o invocador rival, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
           </ul>
         </details>
@@ -69,7 +69,7 @@
         <div class="turn-display">
           <span id="game-state" class="turn-label" aria-live="polite">Preparando a batalha</span>
           <span id="phase-label" class="phase-label">Cada invocador prepara suas criaturas e fontes de Energia.</span>
-          <div id="phase-actions" class="phase-actions"></div>
+          <div id="creature-actions" class="creature-actions"></div>
         </div>
         <div class="topbar-actions">
           <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
@@ -129,7 +129,7 @@
             <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
             <p>Compre uma carta no início do turno; o jogador inicial não compra no primeiro. Se a mão estiver cheia, descarte uma para recebê-la.</p>
           </div>
-          <p class="hand-tip">Jogue cartas nas fases principais. As criaturas marcham pelo campo em tempo real.</p>
+          <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. O turno avança automaticamente após 30 segundos sem ações.</p>
         </div>
         <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
         <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>

@@ -7,10 +7,17 @@ const MAX_FIELD_SIZE = 3;
 const PHASE_PAUSE = 1200;
 const COMPUTER_PAUSE = 2000;
 const TURN_PAUSE = 2200;
+const PLAYER_TURN_IDLE_MS = 30000;
+const BLOCKING_IDLE_MS = 15000;
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const COMBAT_MOVE_SPEED = 50;
 const SUMMONING_DELAY_MS = 1600;
+const FORMATION_LANES = [
+  { id: "upper", y: 165 },
+  { id: "center", y: 250 },
+  { id: "lower", y: 335 }
+];
 
 function createEnergyPool() {
   return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
@@ -191,6 +198,24 @@ function isWall(creature) {
   return creature.type === "Muralha" || hasAbility(creature, "wall");
 }
 
+function getFormationLane(creature) {
+  const y = Number.isFinite(creature.homeY) ? creature.homeY : creature.y;
+  if (!Number.isFinite(y)) return null;
+  return FORMATION_LANES.reduce((nearest, lane) =>
+    Math.abs(lane.y - y) < Math.abs(nearest.y - y) ? lane : nearest
+  );
+}
+
+function chooseFormationLane(creatures, blocker) {
+  const occupied = new Set(creatures.map(getFormationLane).filter(Boolean).map((lane) => lane.id));
+  const preferredLanes = blocker
+    ? ["center", "upper", "lower"]
+    : ["upper", "lower", "center"];
+  return preferredLanes
+    .map((id) => FORMATION_LANES.find((lane) => lane.id === id))
+    .find((lane) => !occupied.has(lane.id));
+}
+
 export class GameEngine {
   constructor({ onUpdate = () => {}, onEffect = () => {}, random = Math.random } = {}) {
     this.onUpdate = onUpdate;
@@ -199,16 +224,18 @@ export class GameEngine {
     this.state = null;
     this.timers = new Set();
     this.pausedActions = [];
+    this.playerTurnTimeout = null;
+    this.blockResolutionTimeout = null;
   }
 
   schedule(callback, delay) {
-    this.scheduleAction({ callback, remaining: delay, dueAt: 0, timer: null });
+    return this.scheduleAction({ callback, remaining: delay, dueAt: 0, timer: null });
   }
 
   scheduleAction(action) {
     if (this.state && this.state.paused) {
       this.pausedActions.push(action);
-      return;
+      return action;
     }
 
     action.dueAt = Date.now() + action.remaining;
@@ -218,13 +245,46 @@ export class GameEngine {
       action.remaining = 0;
       action.callback();
     }, action.remaining);
+    if (typeof action.timer?.unref === "function") action.timer.unref();
     this.timers.add(action);
+    return action;
+  }
+
+  cancelScheduledAction(action) {
+    if (!action) return;
+    if (action.timer !== null) globalThis.clearTimeout(action.timer);
+    this.timers.delete(action);
+    this.pausedActions = this.pausedActions.filter((scheduled) => scheduled !== action);
+  }
+
+  resetPlayerTurnTimeout() {
+    if (!this.state || this.state.activeSide !== "player" || this.state.phase !== "main") return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = this.schedule(() => {
+      this.playerTurnTimeout = null;
+      if (!this.state || this.state.ended || this.state.activeSide !== "player"
+        || this.state.phase !== "main") return;
+      this.beginCombat();
+      this.confirmAttackers();
+      this.endPlayerTurn();
+    }, PLAYER_TURN_IDLE_MS);
+  }
+
+  resetBlockResolutionTimeout() {
+    if (!this.state || this.state.phase !== "blockers") return;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = this.schedule(() => {
+      this.blockResolutionTimeout = null;
+      this.confirmBlocks();
+    }, BLOCKING_IDLE_MS);
   }
 
   cancelScheduledActions() {
     this.timers.forEach((action) => globalThis.clearTimeout(action.timer));
     this.timers.clear();
     this.pausedActions = [];
+    this.playerTurnTimeout = null;
+    this.blockResolutionTimeout = null;
   }
 
   togglePause() {
@@ -324,6 +384,10 @@ export class GameEngine {
 
   startTurn(side, draw = true) {
     if (!this.state || this.state.ended) return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = null;
     if (this.resolvePendingClashes()) return;
 
     const player = this.getPlayer(side);
@@ -413,10 +477,14 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "energy") return;
     const turnText = side === "player" ? "Sua vez" : "Turno do computador";
     this.state.phase = "main";
-    this.state.message = `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
+    this.state.message = side === "player"
+      ? "Sua vez. Jogue cartas e dê ordens; o turno avança após 30 segundos sem ações."
+      : `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
     this.emit();
     if (side === "computer") {
       this.schedule(() => this.startComputerMain(), COMPUTER_PAUSE);
+    } else {
+      this.resetPlayerTurnTimeout();
     }
   }
 
@@ -452,6 +520,7 @@ export class GameEngine {
       this.state.pendingTargetCardId = null;
       this.state.message = "A escolha do alvo foi cancelada.";
       this.emit();
+      this.resetPlayerTurnTimeout();
       return true;
     }
     if (!this.canPlayCard(uid)) return false;
@@ -462,6 +531,7 @@ export class GameEngine {
       const targetDescription = card.target === "enemy" ? "rival" : "aliada";
       this.state.message = `${card.name}: escolha uma criatura ${targetDescription} como alvo.`;
       this.emit();
+      this.resetPlayerTurnTimeout();
       return true;
     }
     return this.playCardForSide("player", card);
@@ -507,6 +577,7 @@ export class GameEngine {
       this.record(`${this.state.message} Uma fonte de Energia pode ser jogada por turno.`);
       this.onEffect("leaves");
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -575,6 +646,7 @@ export class GameEngine {
       this.refreshCombatAnimation();
       this.onEffect("spell", { side, targetUid: target.uid });
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -593,6 +665,7 @@ export class GameEngine {
       this.record(this.state.message);
       this.onEffect("spell", { side });
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -606,14 +679,17 @@ export class GameEngine {
     card.tapped = true;
     card.summoningSicknessIn = SUMMONING_DELAY_MS;
     card.owner = side;
-    if (isWall(card)) {
+    const blocker = isWall(card);
+    const lane = chooseFormationLane(player.creatures, blocker);
+    if (!lane) throw new Error("Não há espaço livre na formação para posicionar a criatura.");
+    if (blocker) {
       const wallIndex = player.creatures.filter((creature) => isWall(creature)).length;
       const wallOffset = 250 + wallIndex * 48;
       card.x = side === "player" ? wallOffset : FIELD_WIDTH - wallOffset;
-      card.y = FIELD_HEIGHT / 2;
+      card.y = lane.y;
     } else {
       card.x = side === "player" ? 160 : FIELD_WIDTH - 160;
-      card.y = 115 + (player.creatures.length % 5) * 68;
+      card.y = lane.y;
     }
     card.homeX = card.x;
     card.homeY = card.y;
@@ -629,6 +705,7 @@ export class GameEngine {
     this.record(`${this.state.message} ${card.description}`);
     this.onEffect("spark");
     this.emit();
+    if (side === "player") this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -720,6 +797,7 @@ export class GameEngine {
         : `${creature.name} selecionada. Clique numa rival para interceptá-la ou num espaço vazio para mover e manter posição.`
       : "Ordem manual cancelada.";
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -731,6 +809,7 @@ export class GameEngine {
     this.state.message = `${creature.name} preparou a regeneração.`;
     this.record(this.state.message);
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -754,6 +833,7 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -772,11 +852,14 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
   confirmAttackers() {
     if (!this.state || this.state.paused || this.state.phase !== "attackers" || this.state.activeSide !== "player") return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
     this.assignComputerDefenders();
     this.state.attackers = [];
     this.state.selectedAttackers = [];
@@ -824,6 +907,7 @@ export class GameEngine {
     this.state.selectedAttackerId = uid;
     this.state.message = "Agora clique em uma criatura sua desvirada para redirecioná-la contra essa rival.";
     this.emit();
+    this.resetBlockResolutionTimeout();
   }
 
   assignBlocker(blockerUid) {
@@ -856,10 +940,13 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetBlockResolutionTimeout();
   }
 
   confirmBlocks() {
     if (!this.state || this.state.paused || this.state.phase !== "blockers" || this.state.activeSide !== "computer") return;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = null;
     const blocks = Object.keys(this.state.blocks).length;
     this.state.phase = "combat-resolution";
     this.state.selectedAttackerId = null;
@@ -881,6 +968,8 @@ export class GameEngine {
       || this.state.activeSide !== "player" || this.state.phase !== "second-main") return false;
     if (this.state.pendingDrawCard) return false;
 
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
     this.state.phase = "end";
     this.state.message = "Você encerrou o turno. O computador começará em instantes.";
     this.emit();
@@ -996,8 +1085,9 @@ export class GameEngine {
 
       this.state.phase = "blockers";
       this.state.selectedAttackerId = this.state.attackers[0];
-      this.state.message = `Turno do computador: redirecione suas criaturas para bloquear ou desviar dos avanços rivais.`;
+      this.state.message = "Clique em uma rival e depois em uma criatura sua para bloquear. O combate avança após 15 segundos sem ações.";
       this.emit();
+      this.resetBlockResolutionTimeout();
     }, COMPUTER_PAUSE);
   }
 
@@ -1144,6 +1234,7 @@ export class GameEngine {
     const computerCreatures = [...this.getPlayer("computer").creatures];
     const collisionDistance = 42;
     const engaged = new Set();
+    const blockEntries = Object.entries(this.state.blocks || {});
 
     playerCreatures.forEach((playerCreature) => {
       if (this.state.ended) return;
@@ -1151,8 +1242,21 @@ export class GameEngine {
         if (engaged.has(playerCreature.uid) || engaged.has(computerCreature.uid)) continue;
         if (playerCreature.tapped && computerCreature.tapped) continue;
         if (playerCreature.engagedWithUid || computerCreature.engagedWithUid) continue;
-        if (!canEngage(playerCreature, computerCreature)
-          || !canEngage(computerCreature, playerCreature)) continue;
+        const assignedBlock = blockEntries.find(([attackerUid, blockerUid]) =>
+          (attackerUid === computerCreature.uid && blockerUid === playerCreature.uid)
+          || (attackerUid === playerCreature.uid && blockerUid === computerCreature.uid));
+        const orderedBlock = playerCreature.combatTargetUid === computerCreature.uid
+          || computerCreature.combatTargetUid === playerCreature.uid;
+        if (!assignedBlock && !orderedBlock
+          && (!canEngage(playerCreature, computerCreature)
+            || !canEngage(computerCreature, playerCreature))) continue;
+        if (assignedBlock || orderedBlock) {
+          const blocker = assignedBlock
+            ? (assignedBlock[1] === playerCreature.uid ? playerCreature : computerCreature)
+            : (playerCreature.combatTargetUid === computerCreature.uid ? playerCreature : computerCreature);
+          const attacker = blocker === playerCreature ? computerCreature : playerCreature;
+          if (!canEngage(blocker, attacker)) continue;
+        }
         if (Math.hypot(
           playerCreature.x - computerCreature.x,
           playerCreature.y - computerCreature.y

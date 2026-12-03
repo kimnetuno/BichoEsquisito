@@ -117,6 +117,23 @@ uma partida sem ajuda externa; não há bloqueadores conhecidos no fluxo princip
 regras essenciais têm testes e os problemas de balanceamento identificados têm
 decisão registrada.
 
+#### Registro de playtest — 3 de dezembro de 2026
+
+Foram iniciadas três sessões curtas no navegador, com reinício da partida entre elas.
+Nas três sessões foi possível iniciar o duelo, avançar pelas fases, jogar fontes de
+Energia e abrir a fase de combate. Uma sessão foi pausada e retomada sem perda do
+estado visível.
+
+- Sessão 1: avançou até o turno 3; nenhuma confusão ou bloqueio encontrado no início,
+  mas a partida não foi concluída neste registro.
+- Sessão 2: avançou até o turno 2 do computador e entrou no combate em tempo real;
+  nenhuma falha ou perda de estado encontrada.
+- Sessão 3: avançou até o turno 3; nenhuma falha ou perda de estado encontrada.
+
+Validações completas ainda pendentes: conclusão de partidas por uma pessoa sem
+acompanhamento técnico, seleção manual de alvo, bloqueio, reinício após vitória ou
+derrota e comparação de textos/custos na mão.
+
 ### Fase 2 — Alpha: conteúdo e apresentação
 
 **Prioridade:** P1 · **Estimativa:** 2–3 sprints

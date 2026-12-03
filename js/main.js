@@ -16,7 +16,7 @@ const drawNotice = document.querySelector("#draw-notice");
 const battlefield = document.querySelector("#battlefield");
 const statusElement = document.querySelector("#message-box");
 const pauseButton = document.querySelector("#pause-game");
-const phaseActions = document.querySelector("#phase-actions");
+const creatureActions = document.querySelector("#creature-actions");
 let battleSceneView = null;
 let phaserGame = null;
 let lastHandKey = "";
@@ -158,7 +158,10 @@ function renderHand(player, state) {
 function renderResources(container, player) {
   container.replaceChildren();
   ENERGY_KEYS.forEach((group) => {
-    const row = createElement("div", `energy-meter energy-${group}`);
+    const row = createElement(
+      "div",
+      `energy-meter energy-${group}${player.energy[group] > 0 ? " has-energy" : ""}`
+    );
     const capacity = player.sources[group];
     const progress = capacity > 0
       ? Math.min(1, player.energy[group] / capacity)
@@ -220,10 +223,12 @@ function phaseDescription(state) {
   const descriptions = {
     draw: "Fase de compra",
     energy: "Fase de Energia — recursos renovados para este turno",
-    main: "Fase principal — jogue cartas e prepare sua estratégia",
+    main: state.activeSide === "player"
+      ? "Sua vez — o turno avança automaticamente após um período sem ações"
+      : "Turno do computador",
     attackers: "Combate — dê ordens de redirecionamento",
     "cpu-blocking": "As criaturas avançam em tempo real",
-    blockers: "Defesa — redirecione criaturas para bloquear",
+    blockers: "Defenda clicando em uma rival e depois em uma criatura sua",
     "combat-resolution": "Combate em tempo real",
     "second-main": "Fase principal pós-combate",
     end: "Fim do turno"
@@ -231,49 +236,23 @@ function phaseDescription(state) {
   return descriptions[state.phase] || "Preparando a batalha";
 }
 
-function renderPhaseActions(state) {
-  phaseActions.replaceChildren();
+function renderCreatureActions(state) {
+  creatureActions.replaceChildren();
   if (state.paused || state.ended) return;
-
-  let action = null;
-  let label = "";
-  if (state.phase === "main" && state.activeSide === "player") {
-    action = "begin-combat";
-    label = "Ordens de combate";
-  } else if (state.phase === "attackers" && state.activeSide === "player") {
-    action = "confirm-attackers";
-    label = "Continuar para a fase principal";
-  } else if (state.phase === "second-main" && state.activeSide === "player") {
-    action = "end-turn";
-    label = "Encerrar turno";
-  } else if (state.phase === "blockers" && state.activeSide === "computer") {
-    action = "confirm-blocks";
-    label = Object.keys(state.blocks).length ? "Confirmar bloqueios" : "Não bloquear";
-  }
-  if (action) {
-    const button = createElement("button", "button button-primary phase-action", label);
-    button.type = "button";
-    button.dataset.action = action;
-    if (action === "end-turn") {
-      button.disabled = Boolean(state.pendingDrawCard);
-    }
-    phaseActions.append(button);
-  }
-
   const selected = state.selectedCreatureId
     ? state.players.player.creatures.find((creature) => creature.uid === state.selectedCreatureId)
     : null;
   if (selected?.abilities.some((ability) => ability.kind === "regeneration")) {
     const button = createElement(
       "button",
-      "button button-quiet phase-action",
+      "button button-quiet creature-action",
       selected.regenerationReady ? "Regeneração preparada" : "Ativar regeneração"
     );
     button.type = "button";
     button.dataset.action = "activate-regeneration";
     button.dataset.creatureUid = selected.uid;
     button.disabled = selected.regenerationReady;
-    phaseActions.append(button);
+    creatureActions.append(button);
   }
 }
 
@@ -295,7 +274,7 @@ function renderHelp(state) {
   } else if (state.phase === "attackers") {
     help.textContent = "As criaturas avançam automaticamente. Selecione uma sua e clique numa rival para interceptar ou num espaço vazio para mover e manter posição.";
   } else if (state.phase === "blockers") {
-    help.textContent = "Selecione uma criatura rival e depois uma sua desvirada para redirecioná-la e bloquear.";
+    help.textContent = "Clique numa criatura rival e depois numa sua desvirada para bloquear. A defesa avança automaticamente após um período sem ações.";
   } else if (state.combatAnimation) {
     help.textContent = "Criaturas desviradas avançam em tempo real. Ao atingir o invocador, atacam e retornam viradas.";
   } else {
@@ -336,7 +315,7 @@ function render(state) {
     drawNotice.textContent = `Sua mão está cheia (${player.hand.length}/${MAX_HAND_SIZE}). Você comprou ${state.pendingDrawCard.name}; escolha uma carta para descartar e receber a nova.`;
   }
   renderHelp(state);
-  renderPhaseActions(state);
+  renderCreatureActions(state);
 
   pauseButton.textContent = state.paused ? "Retomar partida" : "Pausar";
   pauseButton.disabled = state.ended;
@@ -395,12 +374,8 @@ handElement.addEventListener("click", (event) => {
   }
 });
 
-phaseActions.addEventListener("click", (event) => {
+creatureActions.addEventListener("click", (event) => {
   const action = event.target.closest("[data-action]")?.dataset.action;
-  if (action === "begin-combat") engine.beginCombat();
-  if (action === "confirm-attackers") engine.confirmAttackers();
-  if (action === "confirm-blocks") engine.confirmBlocks();
-  if (action === "end-turn") engine.endPlayerTurn();
   if (action === "activate-regeneration") {
     const creatureUid = event.target.closest("[data-creature-uid]")?.dataset.creatureUid;
     if (creatureUid) engine.activateRegeneration(creatureUid);
