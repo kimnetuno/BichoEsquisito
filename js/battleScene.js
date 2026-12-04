@@ -4,9 +4,10 @@ const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 
 export class BattleScene extends Phaser.Scene {
-  constructor(engine) {
+  constructor(engine, onInspectCard = null) {
     super({ key: "forest-battle" });
     this.engine = engine;
+    this.onInspectCard = onInspectCard;
     this.creatureViews = new Map();
     this.orderLines = null;
     this.loadingTextures = new Set();
@@ -122,15 +123,19 @@ export class BattleScene extends Phaser.Scene {
   }
 
   handlePointerDown(pointer) {
-    if (!this.engine.state || this.engine.state.paused || this.engine.state.ended) return;
     const x = pointer.worldX;
     const y = pointer.worldY;
     const state = this.engine.state;
+    if (!state) return;
     const nearby = [...this.creatureViews.entries()]
       .map(([uid, view]) => ({ uid, view, distance: Phaser.Math.Distance.Between(x, y, view.container.x, view.container.y) }))
       .filter((item) => item.distance <= 30)
       .sort((left, right) => left.distance - right.distance)[0];
 
+    if (nearby) {
+      this.onInspectCard?.(nearby.view.creature);
+    }
+    if (state.paused || state.ended) return;
     if (state.pendingTargetCardId) {
       if (nearby) this.engine.resolveTargetedCard(nearby.uid);
       return;

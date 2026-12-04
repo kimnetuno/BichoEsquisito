@@ -1,7 +1,9 @@
 :root {
   color-scheme: dark;
   --ink: #e8dfc7;
-  --muted: #a9a58d;
+  --muted: #b9b59f;
+  --muted-bright: #cbc5ad;
+  --border-strong: rgba(240, 217, 143, 0.58);
   --gold: #d7b96b;
   --gold-bright: #f0d98f;
   --panel: rgba(25, 34, 27, 0.94);
@@ -261,6 +263,7 @@ summary:focus-visible {
   padding: 2px 6px;
   border: 1px solid currentColor;
   border-radius: 3px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.62rem;
   font-weight: 700;
@@ -302,7 +305,7 @@ summary:focus-visible {
 }
 
 .collection-card-scientific {
-  color: #b7b39d;
+  color: var(--muted-bright);
   font-size: 0.72rem;
   font-style: italic;
 }
@@ -472,7 +475,7 @@ summary:focus-visible {
 
 .rules-details {
   margin: -14px 0 24px;
-  color: #b8b39d;
+  color: var(--muted-bright);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.82rem;
 }
@@ -623,7 +626,7 @@ summary:focus-visible {
 }
 
 .side-label {
-  color: #a6a78f;
+  color: #bfc3a9;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.68rem;
   letter-spacing: 0.14em;
@@ -754,7 +757,7 @@ summary:focus-visible {
 }
 
 .empty-source {
-  color: #8d907b;
+  color: #c1c3ab;
   border-style: dashed;
 }
 
@@ -810,6 +813,172 @@ summary:focus-visible {
   height: 100% !important;
   border-radius: inherit;
   touch-action: none;
+}
+
+.field-card-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(720px, calc(100vh - 32px));
+  padding: 22px;
+  overflow: auto;
+  color: var(--ink);
+  background:
+    linear-gradient(145deg, rgba(215, 185, 107, 0.08), transparent 38%),
+    #111914;
+  border: 2px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72);
+}
+
+.field-card-dialog::backdrop {
+  background: rgba(4, 9, 6, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.field-card-close {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  float: right;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: #241e11;
+  background: var(--gold-bright);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.field-card-close:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+#field-card-content {
+  display: grid;
+  gap: 14px;
+}
+
+.field-card-view {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.75fr) minmax(260px, 1.25fr);
+  gap: 18px;
+  min-height: 280px;
+  padding: 14px;
+  background: rgba(25, 34, 27, 0.94);
+  border: 1px solid rgba(215, 185, 107, 0.42);
+  border-radius: 8px;
+}
+
+.field-card-view.field-card-accessory {
+  min-height: 150px;
+  grid-template-columns: 120px 1fr;
+  background: rgba(21, 38, 28, 0.96);
+}
+
+.field-card-art {
+  display: grid;
+  min-height: 250px;
+  place-items: center;
+  overflow: hidden;
+  color: var(--gold-bright);
+  background:
+    radial-gradient(ellipse at center, rgba(144, 183, 102, 0.24), transparent 68%),
+    #17251b;
+  border: 1px solid rgba(215, 185, 107, 0.32);
+  border-radius: 7px;
+  font-size: 5rem;
+}
+
+.field-card-accessory .field-card-art {
+  min-height: 120px;
+  font-size: 3.2rem;
+}
+
+.field-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.field-card-details {
+  align-self: center;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.field-card-kicker,
+.field-card-scientific,
+.field-card-description,
+.field-card-abilities,
+.field-card-state,
+.field-card-cost {
+  margin: 7px 0;
+  line-height: 1.45;
+}
+
+.field-card-kicker {
+  color: var(--gold-bright);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.field-card-name {
+  margin: 4px 0 8px;
+  color: #fff3bd;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.5rem, 5vw, 2.2rem);
+  line-height: 1.05;
+}
+
+.field-card-scientific {
+  color: var(--muted-bright);
+  font-style: italic;
+}
+
+.field-card-description {
+  color: #ede5c9;
+  font-size: 0.95rem;
+}
+
+.field-card-abilities {
+  color: #f0d98f;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.field-card-cost {
+  color: var(--muted-bright);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.field-card-state {
+  padding: 8px 10px;
+  color: #e9dfc2;
+  background: rgba(215, 185, 107, 0.12);
+  border-left: 3px solid var(--gold);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.field-card-biomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.field-card-biome {
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .battlefield-help {
@@ -872,7 +1041,7 @@ summary:focus-visible {
 
 .hand-header > div > p:last-child {
   margin: 0;
-  color: #a9a58d;
+  color: var(--muted);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.78rem;
 }
@@ -894,7 +1063,7 @@ summary:focus-visible {
 
 .hand-tip {
   max-width: 290px;
-  color: #b9b69f;
+  color: var(--muted-bright);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.75rem;
   line-height: 1.45;
@@ -1059,7 +1228,7 @@ summary:focus-visible {
 
 .fiction-note {
   margin: 12px 0 0;
-  color: #989982;
+  color: #b0b19b;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.72rem;
   text-align: center;
@@ -1067,7 +1236,7 @@ summary:focus-visible {
 
 .site-footer {
   padding: 0 15px 20px;
-  color: #929783;
+  color: #adb09b;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 0.76rem;
   letter-spacing: 0.12em;
@@ -1250,6 +1419,23 @@ summary:focus-visible {
     padding: 8px;
     font-size: 0.85rem;
   }
+
+  .field-card-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    padding: 12px;
+  }
+
+  .field-card-view,
+  .field-card-view.field-card-accessory {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .field-card-art,
+  .field-card-accessory .field-card-art {
+    min-height: 180px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1260,5 +1446,49 @@ summary:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink: #fff8df;
+    --muted: #ded8bc;
+    --muted-bright: #eee8cf;
+    --panel-edge: rgba(240, 217, 143, 0.78);
+  }
+
+  .intro-panel,
+  .collection-screen,
+  .game-screen,
+  .side-hud,
+  .hand-panel,
+  .history-panel,
+  .message-panel,
+  .battlefield-help,
+  .active-phenomenon,
+  .collection-card,
+  .action-card {
+    border-color: var(--border-strong);
+  }
+
+  .collection-card-description,
+  .action-card-description,
+  .rule-list,
+  .intro-copy > p:not(.panel-kicker),
+  .invoker-picker,
+  .rules-details,
+  .side-meta,
+  .source-heading,
+  .hand-header > div > p:last-child,
+  .hand-tip,
+  .fiction-note,
+  .site-footer {
+    color: var(--muted-bright);
+  }
+
+  .button:disabled,
+  .action-card:disabled {
+    opacity: 1;
+    filter: none;
   }
 }

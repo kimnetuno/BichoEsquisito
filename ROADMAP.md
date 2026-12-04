@@ -229,6 +229,30 @@ Há um módulo inicial de mapa em `js/worldMap.js`, mas ele ainda não faz parte
 principal da aplicação. A campanha será single player e deve reutilizar o duelo contra
 o computador. Tratar o módulo atual como protótipo, não como funcionalidade entregue.
 
+#### Referências derivadas da análise de *Magic: The Gathering — Battlemage* (4 de dezembro de 2026)
+
+Vídeo analisado como referência visual e conceitual:
+`https://www.youtube.com/watch?v=mmB2jVojtWs`
+
+- [ ] Transformar o mapa em uma campanha navegável com cidades, caminhos visíveis,
+  pontos de interesse e encontros antes da batalha.
+- [ ] Adicionar um arco de aventura em que cada decisão leve a missão, diálogo,
+  combate, descoberta ou desvio narrativo.
+- [ ] Criar eventos do tipo “escolha sua ação”, com consequências registradas no
+  progresso e recompensas que podem afetar partidas seguintes.
+- [ ] Fazer vitórias, recompensas, lojas e personagens recorrentes persistirem entre
+  batalhas e sessões.
+- [ ] Usar ícones visuais distintos e legíveis para localidades, inimigos, guardiões,
+  objetivos, recompensas e serviços disponíveis.
+- [ ] Fazer a progressão parecer uma jornada pelos biomas brasileiros, com identidade
+  regional, objetivos locais e clareza sobre a etapa atual da aventura.
+- [ ] Incorporar uma apresentação inspirada em RPGs antigos de estratégia e aventura,
+  mantendo legibilidade moderna e uma identidade visual brasileira própria.
+- [ ] Separar claramente a campanha da partida rápida: a campanha deve guardar estado,
+  coleção e relações; o duelo rápido deve continuar disponível sem exigir progresso.
+- [ ] Adaptar os padrões observados ao projeto, sem copiar arte, personagens, nomes,
+  interface ou código diretamente do título referenciado.
+
 - [ ] Definir o arco inicial da campanha, o objetivo do jogador e a condição de
   conclusão antes de expandir o mapa.
 - [ ] Integrar seleção de invocador, cidade, viagem, encontro e retorno à batalha à

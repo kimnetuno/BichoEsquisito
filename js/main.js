@@ -36,6 +36,85 @@ const engine = new GameEngine({
   onEffect: (effect, details) => battleSceneView?.playEffect(effect, details)
 });
 
+function cardAbilities(card) {
+  const abilities = (card.abilities || [])
+    .map((ability) => {
+      if (ability.kind === "flying") return "Voar";
+      if (ability.kind === "reach") return "Alcance";
+      if (ability.kind === "wall") return "Muralha";
+      if (ability.kind === "regeneration") return "Regeneração";
+      if (ability.kind === "trample") return "Atropelar";
+      if (ability.kind === "initiative") return "Iniciativa";
+      if (ability.kind === "poison") return "Veneno";
+      if (ability.kind === "swarm") return `Enxame ${ability.value || 1}`;
+      if (ability.kind === "bonusAttack") return `+${ability.value} ataque`;
+      if (ability.kind === "bonusDefense") return `+${ability.value} defesa`;
+      if (ability.kind === "shield") return `Escudo ${ability.value}`;
+      if (ability.kind === "damage") return `Causa ${ability.value} de dano`;
+      return ability.kind;
+    });
+  return abilities.length ? abilities.join(" · ") : "Sem habilidades especiais";
+}
+
+function createFieldCardView(card, { isAccessory = false, creature = null } = {}) {
+  const article = createElement("article", `field-card-view${isAccessory ? " field-card-accessory" : ""}`);
+
+  const art = createElement("div", "field-card-art");
+  if (card.image) {
+    const image = createElement("img");
+    image.src = card.image;
+    image.alt = card.name;
+    image.addEventListener("error", () => {
+      art.textContent = card.emoji || "✦";
+    }, { once: true });
+    art.append(image);
+  } else {
+    art.textContent = card.emoji || "✦";
+  }
+
+  const details = createElement("div", "field-card-details");
+  details.append(
+    createElement("p", "field-card-kicker", isAccessory ? "Acessório anexado" : cardType(card)),
+    createElement("h2", "field-card-name", card.name)
+  );
+  if (card.scientificName) {
+    details.append(createElement("p", "field-card-scientific", card.scientificName));
+  }
+  details.append(
+    createElement("p", "field-card-description", card.description),
+    createElement("p", "field-card-abilities", cardAbilities(card)),
+    createElement("p", "field-card-cost", cardCost(card))
+  );
+  if (creature) {
+    const shield = creature.shield > 0 ? ` · Escudo ${creature.shield}` : "";
+    details.append(createElement(
+      "p",
+      "field-card-state",
+      `No campo: ${creature.currentDefense}/${creature.defense} defesa · ${creature.attack} ataque${shield}${creature.tapped ? " · Virada" : ""}`
+    ));
+  }
+  if (!isAccessory) {
+    details.append(createBiomeBadges(card.biomes, "field-card-biomes", "field-card-biome"));
+  }
+  article.append(art, details);
+  return article;
+}
+
+function openFieldCardDialog(creature) {
+  const dialog = document.querySelector("#field-card-dialog");
+  const content = document.querySelector("#field-card-content");
+  if (!dialog || !content) return;
+  content.replaceChildren(createFieldCardView(creature, { creature }));
+  (creature.accessories || []).forEach((accessory) => {
+    content.append(createFieldCardView(accessory, { isAccessory: true }));
+  });
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -427,7 +506,7 @@ function createBattleScene() {
   if (phaserGame) return;
   if (!window.Phaser) throw new Error("A biblioteca da arena não foi carregada.");
 
-  battleSceneView = new BattleScene(engine);
+  battleSceneView = new BattleScene(engine, openFieldCardDialog);
   phaserGame = new window.Phaser.Game({
     type: window.Phaser.AUTO,
     width: 1120,
@@ -483,6 +562,12 @@ document.querySelector("#clear-collection-filters").addEventListener("click", ()
   collectionSearch.focus();
 });
 pauseButton.addEventListener("click", () => engine.togglePause());
+
+const fieldCardDialog = document.querySelector("#field-card-dialog");
+document.querySelector("#close-field-card").addEventListener("click", () => fieldCardDialog.close());
+fieldCardDialog.addEventListener("click", (event) => {
+  if (event.target === fieldCardDialog) fieldCardDialog.close();
+});
 
 handElement.addEventListener("click", (event) => {
   const card = event.target.closest("[data-card-uid]");
