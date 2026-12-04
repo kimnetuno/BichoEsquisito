@@ -1,6 +1,7 @@
 import { GameEngine, MAX_HAND_SIZE } from "./gameEngine.js";
 import {
   BIOMES,
+  CARD_AFFINITIES,
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
   GENERIC_COST_KEY,
@@ -74,6 +75,12 @@ function renderHand(player, state) {
   handElement.replaceChildren();
 
   player.hand.forEach((card) => {
+    const affinity = createElement(
+      "span",
+      "action-card-affinity",
+      `Afinidade ${CARD_AFFINITIES[card.affinity].label}`
+    );
+    affinity.style.color = CARD_AFFINITIES[card.affinity].color;
     const targetSide = card.target === "enemy"
       ? state.players.computer
       : player;
@@ -106,7 +113,7 @@ function renderHand(player, state) {
       "aria-label",
       choosingDiscard
         ? `${card.name}. Descartar para receber ${state.pendingDrawCard.name}.`
-        : `${card.name}. ${cardType(card)}. ${cardCost(card)}.`
+        : `${card.name}. ${cardType(card)}. Afinidade ${CARD_AFFINITIES[card.affinity].label}. ${cardCost(card)}.`
     );
     const art = createElement("span", "action-card-art");
     if (card.image) {
@@ -126,6 +133,7 @@ function renderHand(player, state) {
       art,
       createElement("span", "action-card-name", card.name),
       createElement("span", "action-card-type", cardType(card)),
+      affinity,
       createElement("span", "action-card-cost", cardCost(card)),
       createElement(
         "span",

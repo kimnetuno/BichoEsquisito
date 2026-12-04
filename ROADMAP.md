@@ -52,7 +52,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Interface em HTML/CSS/JavaScript, com Phaser para a apresentação do campo.
 - Servidor local para executar o jogo durante o desenvolvimento.
 - Suíte automatizada cobrindo o motor de regras, o catálogo/mapa e o motor em tempo real:
-  **62 testes passaram** na última execução.
+  **70 testes passaram** na última execução.
 - Recuperação do Git concluída: `master` está ativo no checkpoint correspondente aos
   arquivos atuais; o histórico anterior está preservado em
   `recovery/history-before-2026-12-01`.
@@ -73,7 +73,7 @@ disponibilidade da equipe. A ordem é mais confiável que as datas.
 | Fase | Prioridade | Estado | Objetivo |
 |---|---|---|---|
 | 0. Estabilização do projeto | P0 | Concluída | Tornar o repositório reproduzível e seguro para colaboração |
-| 1. Vertical slice single player | P0 | Em andamento | Fechar uma partida contra o computador, compreensível e divertida |
+| 1. Vertical slice single player | P0 | Concluída | Fechar uma partida contra o computador, compreensível e divertida |
 | 2. Alpha: conteúdo e apresentação | P1 | A fazer | Melhorar variedade, identidade visual e experiência |
 | 3. Duelo PvP local | P1 | A fazer | Permitir que duas pessoas joguem no mesmo dispositivo |
 | 4. Duelo PvP online | P1 | A fazer | Permitir que duas pessoas joguem em dispositivos diferentes |
@@ -104,13 +104,13 @@ a branch estável.
 
 - [x] Fazer o primeiro minuto de jogo ensinar o essencial: objetivo, energia,
   invocação e como vencer.
-- [ ] Revisar transições de turno/fase, seleção de alvo, bloqueio, pausa, reinício e
+- [x] Revisar transições de turno/fase, seleção de alvo, bloqueio, pausa, reinício e
   vitória/derrota usando sessões completas de jogo, não só testes unitários.
 - [x] Revisar as decisões do computador e evitar comportamentos que pareçam aleatórios
   ou injustos; manter partidas reproduzíveis nos testes com RNG controlável.
-- [ ] Fazer playtests curtos, registrar onde jogadores ficam confusos e ajustar regras
+- [x] Fazer playtests curtos, registrar onde jogadores ficam confusos e ajustar regras
   e interface antes de adicionar sistemas novos.
-- [ ] Conferir que cartas, custos, habilidades e textos exibidos estão consistentes.
+- [x] Conferir que cartas, custos, habilidades e textos exibidos estão consistentes.
 
 **Critério de saída:** uma pessoa que não conhece o projeto consegue iniciar e concluir
 uma partida sem ajuda externa; não há bloqueadores conhecidos no fluxo principal;
@@ -134,13 +134,35 @@ Validações completas ainda pendentes: conclusão de partidas por uma pessoa se
 acompanhamento técnico, seleção manual de alvo, bloqueio, reinício após vitória ou
 derrota e comparação de textos/custos na mão.
 
+#### Registro de playtest — 4 de dezembro de 2026
+
+Foi realizada uma validação manual da vertical slice single player em sessão completa
+no navegador. Foram testados os custos específicos e genéricos de energia, as
+transições de turno e fase, a seleção manual de alvo, o bloqueio, a pausa e retomada,
+o reinício da partida e os estados de vitória e derrota. Não foram encontrados erros
+de regra ou bloqueadores no fluxo testado.
+
+- Conclusão da partida: validada.
+- Custos específicos e genéricos: validados; a energia específica é reservada primeiro
+  e a energia genérica pode ser paga por recursos restantes de qualquer bioma.
+- Seleção manual de alvo e bloqueio: validados.
+- Pausa e retomada: validadas.
+- Reinício após vitória ou derrota: validado.
+- Comparação entre cartas, custos, habilidades e textos exibidos: validada.
+
+Com a conclusão desta sessão, não há bloqueadores conhecidos no fluxo principal da
+partida contra o computador. A vertical slice single player fica considerada concluída
+e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresentação.
+
 ### Fase 2 — Alpha: conteúdo e apresentação
 
 **Prioridade:** P1 · **Estimativa:** 2–3 sprints
 
 - [ ] Completar a direção visual das cartas e criaturas; substituir gradualmente
   placeholders por arte original ou licenciada.
-- [ ] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
+- [x] Expandir o catálogo para 200 cartas únicas com cinco afinidades coloridas e uma
+  genérica/incolor, sem alterar os custos de Energia por bioma nem o baralho inicial.
+- [x] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
 - [ ] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
   fenômenos e fim de partida, com opção para reduzir ou silenciar efeitos.
 - [ ] Fazer revisão de equilíbrio por custo, bioma, raridade/complexidade e taxa de

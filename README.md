@@ -64,28 +64,35 @@ npm ci
 ## Como adicionar novos bichos e cartas
 
 1. Salve a ilustração opcional em `imagens/` (preferencialmente `.webp`).
-2. Adicione o registro no array `RAW_CARD_DATA` em `js/cards.js`:
+2. Adicione uma carta ao catálogo em `js/cards.js`. Escolha uma afinidade (`white`,
+   `blue`, `black`, `red`, `green` ou `generic`), separada do custo de Energia por
+   bioma:
    ```js
    {
-     id: "capivara",
-     name: "Capivara",
-     scientificName: "Hydrochoerus hydrochaeris",
+     id: "criatura-exemplo",
+     name: "Criatura-exemplo",
+     affinity: "green",
      group: "aves-mamiferos",
-     guide: "caipora",
-     visualScale: "Visível a olho nu",
      biomes: ["pantanal", "cerrado"],
      cost: { generic: 1, pantanal: 1 },
      type: "Criatura",
      attack: 2,
      defense: 4,
      abilities: [{ trigger: "block", kind: "bonusDefense", value: 1 }],
-     description: "Calma nas águas: recebe +1 de defesa quando bloqueia.",
-     image: "imagens/capivara.webp",
-     emoji: "🦫"
+     description: "Exemplo: recebe +1 de defesa quando bloqueia.",
+     image: "",
+     emoji: "✦"
    }
    ```
-3. `normalizeCard` preenche automaticamente custos zerados e padrões opcionais, e `validateCardCatalog` verifica na carga do módulo se não há `id` duplicado, bioma inválido ou custo incompatível.
+3. `normalizeCard` preenche automaticamente custos zerados e padrões opcionais, e
+   `validateCardCatalog` verifica na carga do módulo se não há `id` duplicado, bioma,
+   afinidade ou custo inválido.
 4. Execute `npm test` para confirmar que o catálogo e o baralho continuam válidos.
+
+O catálogo tem 200 cartas únicas, distribuídas entre cinco afinidades coloridas e a
+afinidade genérica/incolor. A afinidade não altera o custo de Energia, que continua
+definido por bioma. O baralho inicial permanece com 41 cartas; ainda não há uma tela de
+coleção ou construtor de baralhos para selecionar as cartas adicionais.
 
 ## Fluxo de trabalho Git
 

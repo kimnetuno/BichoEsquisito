@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARD_DATA,
+  CARD_AFFINITIES,
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
   GENERIC_COST_KEY,
@@ -110,6 +111,27 @@ test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energi
   assert.ok(STARTER_DECK.length >= MIN_DECK_SIZE);
   assert.equal(STARTER_DECK.length, 41);
   assert.equal(sourceCount, 17);
+});
+
+test("o catálogo contém 200 cartas únicas distribuídas pelas seis afinidades", () => {
+  const affinityCounts = Object.fromEntries(
+    Object.keys(CARD_AFFINITIES).map((affinity) => [
+      affinity,
+      CARD_DATA.filter((card) => card.affinity === affinity).length
+    ])
+  );
+
+  assert.equal(CARD_DATA.length, 200);
+  assert.equal(new Set(CARD_DATA.map((card) => card.id)).size, 200);
+  assert.deepEqual(affinityCounts, {
+    white: 33,
+    blue: 33,
+    black: 34,
+    red: 33,
+    green: 33,
+    generic: 34
+  });
+  assert.equal(STARTER_DECK.length, 41);
 });
 
 test("cartas associam biomas válidos e custos apenas a energias cadastradas", () => {
@@ -1329,6 +1351,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
 
   assert.equal(minimal.cost.generic, 0);
   assert.equal(minimal.cost.pantanal, 1);
+  assert.equal(minimal.affinity, "generic");
   assert.deepEqual(minimal.abilities, []);
   assert.equal(minimal.image, "");
 
@@ -1339,6 +1362,10 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
   assert.throws(
     () => validateCardCatalog([minimal], ["id-inexistente"]),
     /não existe no catálogo/
+  );
+  assert.throws(
+    () => validateCardCatalog([{ ...minimal, affinity: "orange" }], ["capivara-teste"]),
+    /afinidade inválida/
   );
 });
 
