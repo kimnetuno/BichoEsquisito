@@ -12,11 +12,10 @@
   --anfibios-repteis: #5da9a0;
   --aves-mamiferos: #d89c48;
   --amazonia: #90b766;
-  --mata-atlantica: #5da9a0;
-  --caatinga: #d7a84c;
-  --cerrado: #c98556;
-  --pantanal: #6ea7c8;
-  --pampa: #a9b878;
+  --mata-atlantica: #eee3c5;
+  --caatinga: #aaa6b5;
+  --cerrado: #e6815f;
+  --pantanal: #75aee8;
   --folclore: #bb7559;
 }
 
@@ -103,6 +102,7 @@ summary:focus-visible {
 }
 
 .intro-panel,
+.collection-screen,
 .game-screen {
   overflow: hidden;
   background:
@@ -119,6 +119,237 @@ summary:focus-visible {
   max-width: 900px;
   min-height: 440px;
   margin: 48px auto;
+}
+
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.collection-screen {
+  padding: clamp(16px, 2.4vw, 28px);
+}
+
+.collection-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(215, 185, 107, 0.22);
+}
+
+.collection-header h2 {
+  margin: 5px 0;
+  color: var(--gold-bright);
+  font-size: clamp(1.45rem, 3vw, 2rem);
+}
+
+.collection-header p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.collection-color-legend {
+  margin: 12px 0 0;
+  color: #c8c0a4;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.collection-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+
+.collection-filter {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: #d7cfb3;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.collection-filter input,
+.collection-filter select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 10px;
+  color: var(--ink);
+  background: #111a14;
+  border: 1px solid rgba(215, 185, 107, 0.32);
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 400;
+}
+
+.collection-filter input:focus-visible,
+.collection-filter select:focus-visible {
+  outline: 3px solid #fff0b0;
+  outline-offset: 2px;
+}
+
+.collection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#collection-results {
+  margin: 0;
+  color: var(--gold-bright);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.82rem;
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+.collection-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background:
+    linear-gradient(145deg, rgba(215, 185, 107, 0.08), transparent 55%),
+    rgba(12, 19, 14, 0.72);
+  border: 1px solid rgba(215, 185, 107, 0.25);
+  border-radius: 6px;
+}
+
+.collection-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.collection-card-name {
+  margin: 0;
+  color: #f0e5c4;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.collection-card-biomes,
+.action-card-biomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.collection-card-biome,
+.action-card-biome {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.action-card-biome {
+  font-size: 0.58rem;
+}
+
+.collection-card-art {
+  display: grid;
+  height: 110px;
+  place-items: center;
+  overflow: hidden;
+  color: #d7b96b;
+  background:
+    radial-gradient(ellipse at center, rgba(102, 122, 70, 0.28), transparent 68%),
+    #17251b;
+  border: 1px solid rgba(215, 185, 107, 0.16);
+  font-size: 3.2rem;
+}
+
+.collection-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.collection-card-scientific,
+.collection-card-type,
+.collection-card-cost,
+.collection-card-biomes,
+.collection-card-description,
+.collection-card-guide {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.4;
+}
+
+.collection-card-scientific {
+  color: #b7b39d;
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+.collection-card-type {
+  color: #d7b96b;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.collection-card-cost,
+.collection-card-biomes {
+  color: #c8c0a4;
+  font-size: 0.7rem;
+}
+
+.collection-card-description {
+  color: #ddd6c2;
+  font-size: 0.76rem;
+}
+
+.collection-card-stats {
+  align-self: flex-end;
+  margin: auto 0 0;
+  padding: 3px 7px;
+  color: #241e11;
+  background: linear-gradient(90deg, #c0a55c, #e0c779);
+  border-radius: 3px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.collection-card-guide {
+  margin-top: auto;
+  padding-top: 6px;
+  color: #d7b96b;
+  border-top: 1px solid rgba(215, 185, 107, 0.14);
+  font-size: 0.68rem;
+}
+
+.collection-empty {
+  grid-column: 1 / -1;
+  margin: 10px 0;
+  color: var(--muted);
+  font-family: Arial, Helvetica, sans-serif;
+  text-align: center;
 }
 
 .intro-art {
@@ -488,7 +719,9 @@ summary:focus-visible {
 .energy-caatinga .energy-fill { background: var(--caatinga); }
 .energy-cerrado .energy-fill { background: var(--cerrado); }
 .energy-pantanal .energy-fill { background: var(--pantanal); }
-.energy-pampa .energy-fill { background: var(--pampa); }
+.energy-pampa .energy-fill {
+  background: linear-gradient(90deg, #eee3c5, #75aee8, #aaa6b5, #e6815f, #90b766);
+}
 
 .source-heading {
   margin-top: 10px;
@@ -763,16 +996,6 @@ summary:focus-visible {
   text-transform: uppercase;
 }
 
-.action-card-affinity {
-  align-self: flex-start;
-  padding: 2px 5px;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 0.62rem;
-  font-weight: 700;
-}
-
 .action-card-cost {
   color: #f2d89a;
   font-family: Arial, Helvetica, sans-serif;
@@ -870,6 +1093,14 @@ summary:focus-visible {
     margin: 18px auto;
   }
 
+  .collection-header {
+    align-items: flex-start;
+  }
+
+  .collection-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .intro-art {
     min-height: 230px;
     border-right: 0;
@@ -918,6 +1149,29 @@ summary:focus-visible {
 
   .game-screen {
     padding: 10px;
+  }
+
+  .collection-screen {
+    padding: 12px;
+  }
+
+  .collection-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .collection-filters {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .collection-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .collection-grid {
+    grid-template-columns: 1fr;
   }
 
   .game-topbar h2 {

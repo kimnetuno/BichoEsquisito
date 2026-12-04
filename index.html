@@ -56,8 +56,62 @@
           </ul>
         </details>
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
-        <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
+        <div class="start-actions">
+          <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
+          <button id="open-collection" class="button button-quiet" type="button">Explorar coleção de cartas</button>
+        </div>
       </div>
+    </section>
+
+    <section id="collection-screen" class="collection-screen" aria-labelledby="collection-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Grimório da floresta</p>
+          <h2 id="collection-title">Coleção de cartas</h2>
+          <p>As cores identificam visualmente cada bioma; não adicionam regras ou custos.</p>
+        </div>
+        <button id="back-to-start" class="button button-quiet" type="button">Voltar</button>
+      </header>
+
+      <p class="collection-color-legend">
+        Mata Atlântica: branca · Pantanal: azul · Caatinga: preta · Cerrado: vermelha ·
+        Amazônia: verde · Pampa: multicor
+      </p>
+      <div class="collection-filters" aria-label="Filtros da coleção">
+        <label class="collection-filter" for="collection-search">
+          Buscar carta
+          <input id="collection-search" type="search" placeholder="Nome, espécie ou texto">
+        </label>
+        <label class="collection-filter" for="collection-type">
+          Tipo de carta
+          <select id="collection-type">
+            <option value="">Todos os tipos</option>
+            <option value="Criatura">Criatura</option>
+            <option value="Muralha">Muralha</option>
+            <option value="Energia">Energia</option>
+            <option value="Acessório">Acessório</option>
+            <option value="Efeito">Efeito</option>
+            <option value="Fenômeno">Fenômeno</option>
+          </select>
+        </label>
+        <label class="collection-filter" for="collection-biome">
+          Bioma
+          <select id="collection-biome">
+            <option value="">Todos os biomas</option>
+            <option value="mata-atlantica">Mata Atlântica · branca</option>
+            <option value="pantanal">Pantanal · azul</option>
+            <option value="caatinga">Caatinga · preta</option>
+            <option value="cerrado">Cerrado · vermelha</option>
+            <option value="amazonia">Amazônia · verde</option>
+            <option value="pampa">Pampa · multicor</option>
+          </select>
+        </label>
+      </div>
+      <div class="collection-toolbar">
+        <p id="collection-results" aria-live="polite"></p>
+        <button id="clear-collection-filters" class="button button-quiet" type="button">Limpar filtros</button>
+      </div>
+      <div id="collection-grid" class="collection-grid"></div>
     </section>
 
     <section id="game-screen" class="game-screen" hidden>

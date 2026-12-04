@@ -160,8 +160,10 @@ e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresenta
 
 - [ ] Completar a direção visual das cartas e criaturas; substituir gradualmente
   placeholders por arte original ou licenciada.
-- [x] Expandir o catálogo para 200 cartas únicas com cinco afinidades coloridas e uma
-  genérica/incolor, sem alterar os custos de Energia por bioma nem o baralho inicial.
+- [x] Expandir o catálogo para 200 cartas únicas e usar as cores apenas como referências
+  visuais dos biomas, sem alterar os custos de Energia por bioma.
+- [x] Disponibilizar a coleção completa para consulta, com busca e filtros por
+  tipo e bioma, sem alterar o baralho inicial.
 - [x] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
 - [ ] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
   fenômenos e fim de partida, com opção para reduzir ou silenciar efeitos.

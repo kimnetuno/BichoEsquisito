@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARD_DATA,
-  CARD_AFFINITIES,
+  BIOME_COLOR_THEMES,
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
   GENERIC_COST_KEY,
@@ -11,6 +11,7 @@ import {
   INVOKERS,
   FOLKLORE_GUIDES,
   TAXONOMIC_GROUPS,
+  filterCardCatalog,
   normalizeCard,
   validateCardCatalog
 } from "../js/cards.js";
@@ -113,25 +114,40 @@ test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energi
   assert.equal(sourceCount, 17);
 });
 
-test("o catálogo contém 200 cartas únicas distribuídas pelas seis afinidades", () => {
-  const affinityCounts = Object.fromEntries(
-    Object.keys(CARD_AFFINITIES).map((affinity) => [
-      affinity,
-      CARD_DATA.filter((card) => card.affinity === affinity).length
-    ])
-  );
-
+test("o catálogo tem 200 cartas únicas identificadas pelos biomas, sem afinidade separada", () => {
   assert.equal(CARD_DATA.length, 200);
   assert.equal(new Set(CARD_DATA.map((card) => card.id)).size, 200);
-  assert.deepEqual(affinityCounts, {
-    white: 33,
-    blue: 33,
-    black: 34,
-    red: 33,
-    green: 33,
-    generic: 34
-  });
+  assert.ok(CARD_DATA.every((card) => !("affinity" in card)));
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(BIOME_COLOR_THEMES).map(([biome, theme]) => [biome, theme.label])),
+    {
+      "mata-atlantica": "Branca",
+      pantanal: "Azul",
+      caatinga: "Preta",
+      cerrado: "Vermelha",
+      amazonia: "Verde",
+      pampa: "Multicor"
+    }
+  );
   assert.equal(STARTER_DECK.length, 41);
+});
+
+test("filtros da coleção combinam tipo, bioma e busca sem acentos", () => {
+  const amazonianCreatures = filterCardCatalog(CARD_DATA, {
+    type: "Criatura",
+    biome: "amazonia"
+  });
+  const muriquis = filterCardCatalog(CARD_DATA, { query: "muriqui" });
+  const accentInsensitive = filterCardCatalog(CARD_DATA, { query: "mata atlantica" });
+  const noMatches = filterCardCatalog(CARD_DATA, { query: "carta-inexistente" });
+
+  assert.ok(amazonianCreatures.length > 0);
+  assert.ok(amazonianCreatures.every((card) =>
+    card.type === "Criatura" && card.biomes.includes("amazonia")
+  ));
+  assert.deepEqual(new Set(muriquis.map((card) => card.id)), new Set(["muriqui-do-norte", "muriqui-do-sul"]));
+  assert.ok(accentInsensitive.some((card) => card.id === "muriqui-do-sul"));
+  assert.equal(noMatches.length, 0);
 });
 
 test("cartas associam biomas válidos e custos apenas a energias cadastradas", () => {
@@ -151,12 +167,12 @@ test("cartas associam biomas válidos e custos apenas a energias cadastradas", (
     Object.keys(card.cost).forEach((key) => assert.ok(validCostKeys.has(key), `${card.name}: custo ${key} inválido.`));
     ENERGY_KEYS.forEach((biome) => {
       if (card.cost[biome] > 0) {
-        assert.ok(card.biomes.includes(biome), `${card.name}: exige energia de um bioma sem afinidade.`);
+        assert.ok(card.biomes.includes(biome), `${card.name}: exige energia fora de seus biomas.`);
       }
     });
     if (card.type === ENERGY_CARD_TYPE) {
       assert.ok(ENERGY_KEYS.includes(card.produces), `${card.name}: bioma de energia inválido.`);
-      assert.ok(card.biomes.includes(card.produces), `${card.name}: fonte fora da afinidade do bioma.`);
+      assert.ok(card.biomes.includes(card.produces), `${card.name}: fonte fora de seu bioma.`);
     }
   });
 
@@ -1343,6 +1359,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
     name: "Capivara",
     group: "aves-mamiferos",
     biomes: ["pantanal"],
+    affinity: "orange",
     cost: { pantanal: 1 },
     type: "Criatura",
     attack: 2,
@@ -1351,7 +1368,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
 
   assert.equal(minimal.cost.generic, 0);
   assert.equal(minimal.cost.pantanal, 1);
-  assert.equal(minimal.affinity, "generic");
+  assert.equal(minimal.affinity, undefined);
   assert.deepEqual(minimal.abilities, []);
   assert.equal(minimal.image, "");
 
@@ -1362,10 +1379,6 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
   assert.throws(
     () => validateCardCatalog([minimal], ["id-inexistente"]),
     /não existe no catálogo/
-  );
-  assert.throws(
-    () => validateCardCatalog([{ ...minimal, affinity: "orange" }], ["capivara-teste"]),
-    /afinidade inválida/
   );
 });
 

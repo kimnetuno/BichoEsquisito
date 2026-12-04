@@ -1,9 +1,11 @@
 import { GameEngine, MAX_HAND_SIZE } from "./gameEngine.js";
 import {
   BIOMES,
-  CARD_AFFINITIES,
+  BIOME_COLOR_THEMES,
+  CARD_DATA,
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
+  filterCardCatalog,
   GENERIC_COST_KEY,
   GENERIC_COST_LABEL,
   FOLKLORE_GUIDES
@@ -11,7 +13,13 @@ import {
 import { BattleScene } from "./battleScene.js";
 
 const startScreen = document.querySelector("#start-screen");
+const collectionScreen = document.querySelector("#collection-screen");
 const gameScreen = document.querySelector("#game-screen");
+const collectionGrid = document.querySelector("#collection-grid");
+const collectionResults = document.querySelector("#collection-results");
+const collectionSearch = document.querySelector("#collection-search");
+const collectionType = document.querySelector("#collection-type");
+const collectionBiome = document.querySelector("#collection-biome");
 const handElement = document.querySelector("#player-hand");
 const drawNotice = document.querySelector("#draw-notice");
 const battlefield = document.querySelector("#battlefield");
@@ -54,6 +62,89 @@ function cardType(card) {
   return "Criatura";
 }
 
+function biomeDescription(biomes) {
+  return biomes
+    .map((key) => `${BIOMES[key].label} (${BIOME_COLOR_THEMES[key].label.toLocaleLowerCase("pt-BR")})`)
+    .join(", ");
+}
+
+function createBiomeBadges(biomes, groupClass, badgeClass) {
+  const group = createElement("div", groupClass);
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", `Biomas e referências de cor: ${biomeDescription(biomes)}`);
+  biomes.forEach((key) => {
+    const theme = BIOME_COLOR_THEMES[key];
+    const badge = createElement("span", badgeClass, BIOMES[key].label);
+    badge.style.color = theme.color;
+    badge.style.background = theme.background;
+    badge.title = `Referência de cor: ${theme.label}`;
+    group.append(badge);
+  });
+  return group;
+}
+
+function renderCollectionCard(card) {
+  const article = createElement("article", "collection-card");
+  const heading = createElement("header", "collection-card-heading");
+  const name = createElement("h3", "collection-card-name", card.name);
+  heading.append(name);
+
+  const art = createElement("div", "collection-card-art");
+  if (card.image) {
+    const image = createElement("img");
+    image.src = card.image;
+    image.alt = "";
+    image.loading = "lazy";
+    image.addEventListener("error", () => {
+      art.textContent = card.emoji || "✦";
+    }, { once: true });
+    art.append(image);
+  } else {
+    art.textContent = card.emoji || "✦";
+  }
+
+  const type = createElement("p", "collection-card-type", cardType(card));
+  const cost = createElement("p", "collection-card-cost", cardCost(card));
+  const biomes = createBiomeBadges(card.biomes, "collection-card-biomes", "collection-card-biome");
+  const description = createElement("p", "collection-card-description", card.description);
+  article.append(heading, art);
+  if (card.scientificName) {
+    article.append(createElement("p", "collection-card-scientific", card.scientificName));
+  }
+  article.append(type, cost, biomes, description);
+  if (Number.isFinite(card.attack) && Number.isFinite(card.defense)) {
+    article.append(createElement("p", "collection-card-stats", `${card.attack} ataque · ${card.defense} defesa`));
+  }
+  if (card.guide && FOLKLORE_GUIDES[card.guide]) {
+    const guide = FOLKLORE_GUIDES[card.guide];
+    article.append(createElement("p", "collection-card-guide", `Guia: ${guide.name} — ${guide.theme}`));
+  }
+  return article;
+}
+
+function renderCollection() {
+  const biomeOrder = Object.keys(BIOME_COLOR_THEMES);
+  const cards = filterCardCatalog(CARD_DATA, {
+    query: collectionSearch.value.trim(),
+    type: collectionType.value,
+    biome: collectionBiome.value
+  })
+    .sort((left, right) => (
+      biomeOrder.indexOf(left.biomes[0]) - biomeOrder.indexOf(right.biomes[0])
+      || left.name.localeCompare(right.name, "pt-BR")
+    ));
+
+  collectionGrid.replaceChildren();
+  collectionResults.textContent = `Exibindo ${cards.length} de ${CARD_DATA.length} cartas`;
+  if (cards.length === 0) {
+    collectionGrid.append(createElement("p", "collection-empty", "Nenhuma carta encontrada. Ajuste ou limpe os filtros."));
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  cards.forEach((card) => fragment.append(renderCollectionCard(card)));
+  collectionGrid.append(fragment);
+}
+
 function renderHand(player, state) {
   const choosingDiscard = state.phase === "discard"
     && state.activeSide === "player"
@@ -75,12 +166,7 @@ function renderHand(player, state) {
   handElement.replaceChildren();
 
   player.hand.forEach((card) => {
-    const affinity = createElement(
-      "span",
-      "action-card-affinity",
-      `Afinidade ${CARD_AFFINITIES[card.affinity].label}`
-    );
-    affinity.style.color = CARD_AFFINITIES[card.affinity].color;
+    const biomes = createBiomeBadges(card.biomes, "action-card-biomes", "action-card-biome");
     const targetSide = card.target === "enemy"
       ? state.players.computer
       : player;
@@ -113,7 +199,7 @@ function renderHand(player, state) {
       "aria-label",
       choosingDiscard
         ? `${card.name}. Descartar para receber ${state.pendingDrawCard.name}.`
-        : `${card.name}. ${cardType(card)}. Afinidade ${CARD_AFFINITIES[card.affinity].label}. ${cardCost(card)}.`
+        : `${card.name}. ${cardType(card)}. Biomas: ${biomeDescription(card.biomes)}. ${cardCost(card)}.`
     );
     const art = createElement("span", "action-card-art");
     if (card.image) {
@@ -133,7 +219,7 @@ function renderHand(player, state) {
       art,
       createElement("span", "action-card-name", card.name),
       createElement("span", "action-card-type", cardType(card)),
-      affinity,
+      biomes,
       createElement("span", "action-card-cost", cardCost(card)),
       createElement(
         "span",
@@ -362,6 +448,7 @@ function startGame() {
   lastHandKey = "";
   lastHistoryKey = "";
   startScreen.hidden = true;
+  collectionScreen.hidden = true;
   gameScreen.hidden = false;
   const playerInvoker = document.querySelector("#player-invoker")?.value || null;
   engine.startGame({ playerInvoker });
@@ -370,6 +457,31 @@ function startGame() {
 
 document.querySelector("#start-game").addEventListener("click", startGame);
 document.querySelector("#new-game").addEventListener("click", startGame);
+document.querySelector("#open-collection").addEventListener("click", () => {
+  startScreen.hidden = true;
+  gameScreen.hidden = true;
+  collectionScreen.hidden = false;
+  renderCollection();
+  collectionSearch.focus();
+});
+document.querySelector("#back-to-start").addEventListener("click", () => {
+  collectionScreen.hidden = true;
+  startScreen.hidden = false;
+});
+collectionSearch.addEventListener("input", renderCollection);
+[
+  collectionType,
+  collectionBiome
+].forEach((filter) => {
+  filter.addEventListener("change", renderCollection);
+});
+document.querySelector("#clear-collection-filters").addEventListener("click", () => {
+  collectionSearch.value = "";
+  collectionType.value = "";
+  collectionBiome.value = "";
+  renderCollection();
+  collectionSearch.focus();
+});
 pauseButton.addEventListener("click", () => engine.togglePause());
 
 handElement.addEventListener("click", (event) => {
