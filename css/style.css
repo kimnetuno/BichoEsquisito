@@ -1449,6 +1449,14 @@ summary:focus-visible {
   }
 }
 
+body.reduce-effects *,
+body.reduce-effects *::before,
+body.reduce-effects *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @media (prefers-contrast: more) {
   :root {
     --ink: #fff8df;

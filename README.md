@@ -95,6 +95,10 @@ pela tela inicial, com busca por nome, espécie ou texto e filtros por tipo e bi
 O baralho inicial permanece com 41 cartas; ainda não há um construtor de baralhos para
 selecionar as cartas adicionais.
 
+A partida inclui feedback visual e sonoro para compra, invocação, dano, bloqueio,
+fenômenos e fim da batalha. O botão **Efeitos: completos** alterna o modo reduzido,
+desativa as animações extras e restaura a preferência no navegador.
+
 ## Fluxo de trabalho Git
 
 * **Branch estável:** `main`.

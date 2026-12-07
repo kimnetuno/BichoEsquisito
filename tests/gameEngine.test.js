@@ -425,6 +425,7 @@ test("o jogador descarta uma carta para receber a compra sem passar de cinco", (
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
+  engine.startTurn("computer", false);
   engine.startTurn("player");
   const discardedCard = player.hand[0];
   const drawnCard = engine.state.pendingDrawCard;
@@ -503,6 +504,7 @@ test("a criatura selecionada anda até o ponto clicado na velocidade ajustada", 
   assert.equal(creature.combatTargetX, null);
   assert.equal(creature.holdPosition, true);
 
+  engine.state.activeSide = "computer";
   engine.startTurn("player", false);
   engine.tick(50);
   assert.equal(creature.x, 260);
@@ -707,6 +709,11 @@ test("o jogador pode jogar apenas uma fonte por turno, mesmo de outro bioma", ()
   assert.equal(engine.canPlayCard(cerradoSource.uid), false);
 
   engine.startTurn("player", false);
+  assert.equal(player.energySourcePlayedThisTurn, true);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+
+  engine.startTurn("computer", false);
+  engine.startTurn("player", false);
   engine.state.phase = "main";
   assert.equal(player.energySourcePlayedThisTurn, false);
   assert.equal(player.energy.amazonia, 1);
@@ -749,6 +756,7 @@ test("jogar cartas não compra cartas; cada turno compra uma carta no início", 
   assert.equal(player.hand.length, 0);
   assert.equal(player.deck.length, deckCount);
 
+  engine.startTurn("computer", false);
   engine.startTurn("player");
   assert.equal(player.hand.length, 1);
   assert.equal(player.deck.length, deckCount - 1);
@@ -762,6 +770,7 @@ test("esgotar o grimório ao comprar encerra a partida com derrota", () => {
   const player = engine.getPlayer("player");
   player.deck = [];
 
+  engine.startTurn("computer", false);
   engine.startTurn("player");
 
   assert.equal(player.lostByDeck, true);
@@ -1045,6 +1054,7 @@ test("ao atingir o refúgio inimigo, a criatura causa dano e volta virada para c
   assert.equal(attacker.tapped, true);
   assert.equal(attacker.x, attacker.homeX);
 
+  engine.state.activeSide = "computer";
   engine.startTurn("player", false);
 
   assert.equal(attacker.tapped, false);

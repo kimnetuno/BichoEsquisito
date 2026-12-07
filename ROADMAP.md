@@ -165,7 +165,7 @@ e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresenta
 - [x] Disponibilizar a coleção completa para consulta, com busca e filtros por
   tipo e bioma, sem alterar o baralho inicial.
 - [x] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
-- [ ] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
+- [x] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
   fenômenos e fim de partida, com opção para reduzir ou silenciar efeitos.
 - [ ] Fazer revisão de equilíbrio por custo, bioma, raridade/complexidade e taxa de
   vitória; documentar alterações de regras.

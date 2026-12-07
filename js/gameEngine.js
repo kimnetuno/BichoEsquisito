@@ -384,6 +384,8 @@ export class GameEngine {
 
   startTurn(side, draw = true) {
     if (!this.state || this.state.ended) return;
+    const isInitialTurn = side === "player" && this.state.turnNumber === 0;
+    if (this.state.activeSide === side && !isInitialTurn) return;
     this.cancelScheduledAction(this.playerTurnTimeout);
     this.playerTurnTimeout = null;
     this.cancelScheduledAction(this.blockResolutionTimeout);

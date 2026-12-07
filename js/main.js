@@ -30,10 +30,44 @@ let battleSceneView = null;
 let phaserGame = null;
 let lastHandKey = "";
 let lastHistoryKey = "";
+let audioContext = null;
+let lastEndedKey = "";
+
+function playFeedbackTone(kind) {
+  if (document.body.classList.contains("reduce-effects")) return;
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) return;
+  audioContext ||= new AudioContextType();
+  if (audioContext.state === "suspended") audioContext.resume();
+
+  const tones = {
+    spark: [660, 0.08],
+    leaves: [520, 0.12],
+    impact: [110, 0.16],
+    spell: [440, 0.12],
+    victory: [784, 0.28],
+    defeat: [196, 0.32]
+  };
+  const [frequency, duration] = tones[kind] || tones.spark;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = kind === "impact" || kind === "defeat" ? "triangle" : "sine";
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.035, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+  oscillator.connect(gain).connect(audioContext.destination);
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + duration);
+}
 
 const engine = new GameEngine({
   onUpdate: render,
-  onEffect: (effect, details) => battleSceneView?.playEffect(effect, details)
+  onEffect: (effect, details) => {
+    if (!document.body.classList.contains("reduce-effects")) {
+      battleSceneView?.playEffect(effect, details);
+    }
+    playFeedbackTone(effect);
+  }
 });
 
 function cardAbilities(card) {
@@ -460,6 +494,13 @@ function render(state) {
   const player = state.players.player;
   const computer = state.players.computer;
   statusElement.textContent = state.message;
+  const endedKey = state.ended ? state.message : "";
+  if (endedKey && endedKey !== lastEndedKey) {
+    playFeedbackTone(state.message.startsWith("Você venceu") || state.message.startsWith("Empate")
+      ? "victory"
+      : "defeat");
+  }
+  lastEndedKey = endedKey;
   document.querySelector("#player-life").textContent = player.equilibrium;
   document.querySelector("#computer-life").textContent = computer.equilibrium;
   document.querySelector(".player-hud h3").textContent = player.invoker.name;
@@ -562,6 +603,29 @@ document.querySelector("#clear-collection-filters").addEventListener("click", ()
   collectionSearch.focus();
 });
 pauseButton.addEventListener("click", () => engine.togglePause());
+
+const effectsButton = document.querySelector("#toggle-effects");
+let reduceEffects = false;
+try {
+  reduceEffects = window.localStorage.getItem("bicho-effects") === "reduced";
+} catch {
+  reduceEffects = false;
+}
+document.body.classList.toggle("reduce-effects", reduceEffects);
+effectsButton.setAttribute("aria-pressed", String(reduceEffects));
+effectsButton.textContent = reduceEffects ? "Efeitos: reduzidos" : "Efeitos: completos";
+
+effectsButton.addEventListener("click", () => {
+  reduceEffects = !reduceEffects;
+  document.body.classList.toggle("reduce-effects", reduceEffects);
+  effectsButton.setAttribute("aria-pressed", String(reduceEffects));
+  effectsButton.textContent = reduceEffects ? "Efeitos: reduzidos" : "Efeitos: completos";
+  try {
+    window.localStorage.setItem("bicho-effects", reduceEffects ? "reduced" : "full");
+  } catch {
+    // The preference can remain active for the current page without storage.
+  }
+});
 
 const fieldCardDialog = document.querySelector("#field-card-dialog");
 document.querySelector("#close-field-card").addEventListener("click", () => fieldCardDialog.close());
