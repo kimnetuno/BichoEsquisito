@@ -52,7 +52,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Interface em HTML/CSS/JavaScript, com Phaser para a apresentação do campo.
 - Servidor local para executar o jogo durante o desenvolvimento.
 - Suíte automatizada cobrindo o motor de regras, o catálogo/mapa e o motor em tempo real:
-  **62 testes passaram** na última execução.
+  **70 testes passaram** na última execução.
 - Recuperação do Git concluída: `master` está ativo no checkpoint correspondente aos
   arquivos atuais; o histórico anterior está preservado em
   `recovery/history-before-2026-12-01`.
@@ -73,7 +73,7 @@ disponibilidade da equipe. A ordem é mais confiável que as datas.
 | Fase | Prioridade | Estado | Objetivo |
 |---|---|---|---|
 | 0. Estabilização do projeto | P0 | Concluída | Tornar o repositório reproduzível e seguro para colaboração |
-| 1. Vertical slice single player | P0 | Em andamento | Fechar uma partida contra o computador, compreensível e divertida |
+| 1. Vertical slice single player | P0 | Concluída | Fechar uma partida contra o computador, compreensível e divertida |
 | 2. Alpha: conteúdo e apresentação | P1 | A fazer | Melhorar variedade, identidade visual e experiência |
 | 3. Duelo PvP local | P1 | A fazer | Permitir que duas pessoas joguem no mesmo dispositivo |
 | 4. Duelo PvP online | P1 | A fazer | Permitir que duas pessoas joguem em dispositivos diferentes |
@@ -104,18 +104,55 @@ a branch estável.
 
 - [x] Fazer o primeiro minuto de jogo ensinar o essencial: objetivo, energia,
   invocação e como vencer.
-- [ ] Revisar transições de turno/fase, seleção de alvo, bloqueio, pausa, reinício e
+- [x] Revisar transições de turno/fase, seleção de alvo, bloqueio, pausa, reinício e
   vitória/derrota usando sessões completas de jogo, não só testes unitários.
 - [x] Revisar as decisões do computador e evitar comportamentos que pareçam aleatórios
   ou injustos; manter partidas reproduzíveis nos testes com RNG controlável.
-- [ ] Fazer playtests curtos, registrar onde jogadores ficam confusos e ajustar regras
+- [x] Fazer playtests curtos, registrar onde jogadores ficam confusos e ajustar regras
   e interface antes de adicionar sistemas novos.
-- [ ] Conferir que cartas, custos, habilidades e textos exibidos estão consistentes.
+- [x] Conferir que cartas, custos, habilidades e textos exibidos estão consistentes.
 
 **Critério de saída:** uma pessoa que não conhece o projeto consegue iniciar e concluir
 uma partida sem ajuda externa; não há bloqueadores conhecidos no fluxo principal;
 regras essenciais têm testes e os problemas de balanceamento identificados têm
 decisão registrada.
+
+#### Registro de playtest — 3 de dezembro de 2026
+
+Foram iniciadas três sessões curtas no navegador, com reinício da partida entre elas.
+Nas três sessões foi possível iniciar o duelo, avançar pelas fases, jogar fontes de
+Energia e abrir a fase de combate. Uma sessão foi pausada e retomada sem perda do
+estado visível.
+
+- Sessão 1: avançou até o turno 3; nenhuma confusão ou bloqueio encontrado no início,
+  mas a partida não foi concluída neste registro.
+- Sessão 2: avançou até o turno 2 do computador e entrou no combate em tempo real;
+  nenhuma falha ou perda de estado encontrada.
+- Sessão 3: avançou até o turno 3; nenhuma falha ou perda de estado encontrada.
+
+Validações completas ainda pendentes: conclusão de partidas por uma pessoa sem
+acompanhamento técnico, seleção manual de alvo, bloqueio, reinício após vitória ou
+derrota e comparação de textos/custos na mão.
+
+#### Registro de playtest — 4 de dezembro de 2026
+
+Foi realizada uma validação manual da vertical slice single player em sessão completa
+no navegador. Foram testados os custos específicos e genéricos de energia, as
+transições de turno e fase, a seleção manual de alvo, o bloqueio, a pausa e retomada,
+o reinício da partida e os estados de vitória e derrota. Não foram encontrados erros
+de regra ou bloqueadores no fluxo testado.
+
+- Conclusão da partida: validada.
+- Custos específicos e genéricos: validados; a energia específica é reservada primeiro
+  e a energia genérica pode ser paga por recursos restantes de qualquer bioma.
+- Seleção manual de alvo e bloqueio: validados.
+- Pausa e retomada: validadas.
+- Reinício após vitória ou derrota: validado.
+- Comparação entre cartas, custos, habilidades e textos exibidos: validada.
+
+Com a conclusão desta sessão, não há bloqueadores conhecidos no fluxo principal da
+partida contra o computador. A vertical slice single player fica considerada concluída
+e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresentação.
 
 ### Fase 2 — Alpha: conteúdo e apresentação
 
@@ -123,8 +160,12 @@ decisão registrada.
 
 - [ ] Completar a direção visual das cartas e criaturas; substituir gradualmente
   placeholders por arte original ou licenciada.
-- [ ] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
-- [ ] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
+- [x] Expandir o catálogo para 200 cartas únicas e usar as cores apenas como referências
+  visuais dos biomas, sem alterar os custos de Energia por bioma.
+- [x] Disponibilizar a coleção completa para consulta, com busca e filtros por
+  tipo e bioma, sem alterar o baralho inicial.
+- [x] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
+- [x] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
   fenômenos e fim de partida, com opção para reduzir ou silenciar efeitos.
 - [ ] Fazer revisão de equilíbrio por custo, bioma, raridade/complexidade e taxa de
   vitória; documentar alterações de regras.
@@ -187,6 +228,30 @@ as regras e condições de vitória são iguais às do modo local.
 Há um módulo inicial de mapa em `js/worldMap.js`, mas ele ainda não faz parte do fluxo
 principal da aplicação. A campanha será single player e deve reutilizar o duelo contra
 o computador. Tratar o módulo atual como protótipo, não como funcionalidade entregue.
+
+#### Referências derivadas da análise de *Magic: The Gathering — Battlemage* (4 de dezembro de 2026)
+
+Vídeo analisado como referência visual e conceitual:
+`https://www.youtube.com/watch?v=mmB2jVojtWs`
+
+- [ ] Transformar o mapa em uma campanha navegável com cidades, caminhos visíveis,
+  pontos de interesse e encontros antes da batalha.
+- [ ] Adicionar um arco de aventura em que cada decisão leve a missão, diálogo,
+  combate, descoberta ou desvio narrativo.
+- [ ] Criar eventos do tipo “escolha sua ação”, com consequências registradas no
+  progresso e recompensas que podem afetar partidas seguintes.
+- [ ] Fazer vitórias, recompensas, lojas e personagens recorrentes persistirem entre
+  batalhas e sessões.
+- [ ] Usar ícones visuais distintos e legíveis para localidades, inimigos, guardiões,
+  objetivos, recompensas e serviços disponíveis.
+- [ ] Fazer a progressão parecer uma jornada pelos biomas brasileiros, com identidade
+  regional, objetivos locais e clareza sobre a etapa atual da aventura.
+- [ ] Incorporar uma apresentação inspirada em RPGs antigos de estratégia e aventura,
+  mantendo legibilidade moderna e uma identidade visual brasileira própria.
+- [ ] Separar claramente a campanha da partida rápida: a campanha deve guardar estado,
+  coleção e relações; o duelo rápido deve continuar disponível sem exigir progresso.
+- [ ] Adaptar os padrões observados ao projeto, sem copiar arte, personagens, nomes,
+  interface ou código diretamente do título referenciado.
 
 - [ ] Definir o arco inicial da campanha, o objetivo do jogador e a condição de
   conclusão antes de expandir o mapa.

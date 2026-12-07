@@ -23,6 +23,19 @@ export const BIOMES = {
   pampa: { label: "Pampa", symbol: "P", color: "pampa" }
 };
 
+export const BIOME_COLOR_THEMES = {
+  "mata-atlantica": { label: "Branca", color: "#eee3c5", background: "rgba(238, 227, 197, 0.1)" },
+  pantanal: { label: "Azul", color: "#75aee8", background: "rgba(117, 174, 232, 0.12)" },
+  caatinga: { label: "Preta", color: "#aaa6b5", background: "rgba(38, 35, 44, 0.72)" },
+  cerrado: { label: "Vermelha", color: "#e6815f", background: "rgba(230, 129, 95, 0.12)" },
+  amazonia: { label: "Verde", color: "#90b766", background: "rgba(144, 183, 102, 0.12)" },
+  pampa: {
+    label: "Multicor",
+    color: "#d7b96b",
+    background: "linear-gradient(100deg, rgba(238, 227, 197, 0.13), rgba(117, 174, 232, 0.13), rgba(170, 166, 181, 0.13), rgba(230, 129, 95, 0.13), rgba(144, 183, 102, 0.13))"
+  }
+};
+
 export const INVOKERS = {
   amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia", biome: "amazonia" },
   "amazonia-cuca": { name: "Cuca", emoji: "🐊", title: "Guardadora da Amazônia", biome: "amazonia" },
@@ -49,8 +62,10 @@ const VALID_CARD_TYPES = new Set([
 ]);
 
 export function normalizeCard(rawCard) {
+  const card = { ...rawCard };
+  delete card.affinity;
   return {
-    ...rawCard,
+    ...card,
     biomes: Array.isArray(rawCard.biomes) ? [...rawCard.biomes] : [],
     visualScale: rawCard.visualScale || "Visível a olho nu",
     guide: rawCard.guide || null,
@@ -64,6 +79,281 @@ export function normalizeCard(rawCard) {
     emoji: rawCard.emoji || "✦"
   };
 }
+
+const creatureDescriptions = {
+  bonusAttack: (value) => `Investida: recebe +${value} de ataque quando ataca.`,
+  bonusDefense: (value) => `Vigilância: recebe +${value} de defesa quando bloqueia.`,
+  damage: (value) => `Golpe preciso: causa ${value} de dano adicional ao atingir uma rival.`,
+  firstStrike: () => "Iniciativa: causa dano antes da criatura rival no confronto.",
+  flying: () => "Voa; só pode ser interceptada por criaturas com Voar ou Alcance.",
+  reach: () => "Alcance: pode bloquear criaturas voadoras.",
+  regeneration: () => "Regeneração: pode ser ativada para evitar dano letal.",
+  shield: (value) => `Carapaça: entra em campo com ${value} de escudo.`,
+  swarm: (value) => `Bando: recebe +${value} de ataque quando outra aliada ataca.`,
+  trample: () => "Atropelar: o dano excedente atravessa o bloqueador.",
+  venom: (value) => `Veneno: acrescenta ${value} de dano ao ferir uma rival.`,
+  wall: () => "Fixa no terreno, permanece imóvel e protege o campo."
+};
+
+function createCreature(spec) {
+  const [
+    id, name, scientificName, biomes, group, attack, defense,
+    biomeCost, genericCost, abilityKind, abilityValue, emoji
+  ] = spec;
+  const ability = { kind: abilityKind };
+  if (abilityValue) ability.value = abilityValue;
+  if (abilityKind === "bonusAttack") ability.trigger = "attack";
+  if (abilityKind === "bonusDefense") ability.trigger = "block";
+  if (abilityKind === "swarm") ability.trigger = "allyAttack";
+  if (abilityKind === "shield") ability.trigger = "enter";
+
+  const cost = { generic: genericCost };
+  if (biomeCost > 0) cost[biomes[0]] = biomeCost;
+
+  return {
+    id,
+    name,
+    scientificName,
+    group,
+    biomes,
+    cost,
+    type: "Criatura",
+    attack,
+    defense,
+    abilities: [ability],
+    description: creatureDescriptions[abilityKind](abilityValue),
+    image: "",
+    emoji
+  };
+}
+
+// id, name, scientific name, biomes, group, attack, defense, biome cost, generic cost, ability, value, emoji
+const creatures = [
+  ["tamandua-bandeira", "Tamanduá-bandeira", "Myrmecophaga tridactyla", ["cerrado"], "aves-mamiferos", 2, 5, 1, 1, "bonusDefense", 1, "🐜"],
+  ["tatu-canastra", "Tatu-canastra", "Priodontes maximus", ["pantanal"], "aves-mamiferos", 2, 6, 1, 2, "wall", 0, "🦔"],
+  ["arara-azul-grande", "Arara-azul-grande", "Anodorhynchus hyacinthinus", ["pantanal"], "aves-mamiferos", 3, 3, 1, 2, "flying", 0, "🦜"],
+  ["jabuti-piranga", "Jabuti-piranga", "Chelonoidis carbonarius", ["caatinga"], "anfibios-repteis", 1, 5, 1, 1, "shield", 1, "🐢"],
+  ["mutum-de-penacho", "Mutum-de-penacho", "Crax fasciolata", ["cerrado"], "aves-mamiferos", 2, 4, 1, 1, "bonusDefense", 1, "🐦"],
+  ["veado-campeiro", "Veado-campeiro", "Ozotoceros bezoarticus", ["pampa"], "aves-mamiferos", 3, 4, 1, 2, "regeneration", 0, "🦌"],
+  ["peixe-boi-da-amazonia", "Peixe-boi-da-Amazônia", "Trichechus inunguis", ["amazonia"], "aves-mamiferos", 1, 6, 1, 2, "shield", 2, "🦭"],
+  ["bugio-ruivo", "Bugio-ruivo", "Alouatta guariba", ["mata-atlantica"], "aves-mamiferos", 2, 4, 1, 1, "swarm", 1, "🐒"],
+
+  ["boto-cor-de-rosa", "Boto-cor-de-rosa", "Inia geoffrensis", ["amazonia"], "aves-mamiferos", 3, 4, 1, 2, "reach", 0, "🐬"],
+  ["ariranha", "Ariranha", "Pteronura brasiliensis", ["pantanal"], "aves-mamiferos", 3, 4, 1, 2, "swarm", 1, "🦦"],
+  ["garca-moura", "Garça-moura", "Ardea cocoi", ["pantanal"], "aves-mamiferos", 2, 4, 1, 1, "flying", 0, "🪶"],
+  ["martim-pescador-grande", "Martim-pescador-grande", "Megaceryle torquata", ["mata-atlantica"], "aves-mamiferos", 3, 2, 1, 1, "flying", 0, "🐦"],
+  ["libelula-pantaneira", "Libélula-pantaneira", "Pantala flavescens", ["pantanal"], "invertebrados", 2, 2, 1, 0, "flying", 0, "🪰"],
+  ["pirarucu", "Pirarucu", "Arapaima gigas", ["amazonia"], "anfibios-repteis", 4, 6, 1, 3, "reach", 0, "🐟"],
+  ["surubim-pintado", "Surubim-pintado", "Pseudoplatystoma corruscans", ["pantanal"], "anfibios-repteis", 4, 4, 1, 2, "firstStrike", 0, "🐟"],
+  ["tracaja", "Tracajá", "Podocnemis unifilis", ["amazonia"], "anfibios-repteis", 1, 4, 1, 1, "regeneration", 0, "🐢"],
+  ["biguá", "Biguá", "Nannopterum brasilianum", ["pantanal"], "aves-mamiferos", 2, 3, 1, 1, "flying", 0, "🐦"],
+  ["socoboia", "Socó-boi", "Tigrisoma lineatum", ["pantanal"], "aves-mamiferos", 2, 4, 1, 1, "reach", 0, "🪶"],
+  ["cachara", "Cachara", "Pseudoplatystoma reticulatum", ["pantanal"], "anfibios-repteis", 3, 5, 1, 2, "bonusDefense", 1, "🐟"],
+  ["perereca-de-vidro", "Perereca-de-vidro", "Vitreorana uranoscopa", ["mata-atlantica"], "anfibios-repteis", 1, 3, 1, 0, "reach", 0, "🐸"],
+
+  ["cascavel", "Cascavel", "Crotalus durissus", ["cerrado"], "anfibios-repteis", 3, 2, 1, 1, "venom", 1, "🐍"],
+  ["jararacucu", "Jararacuçu", "Bothrops jararacussu", ["mata-atlantica"], "anfibios-repteis", 4, 3, 1, 2, "venom", 1, "🐍"],
+  ["coral-verdadeira", "Coral-verdadeira", "Micrurus corallinus", ["mata-atlantica"], "anfibios-repteis", 2, 2, 1, 1, "firstStrike", 0, "🐍"],
+  ["escorpiao-amarelo", "Escorpião-amarelo", "Tityus serrulatus", ["cerrado"], "invertebrados", 2, 2, 1, 0, "venom", 1, "🦂"],
+  ["aranha-marrom", "Aranha-marrom", "Loxosceles intermedia", ["mata-atlantica"], "invertebrados", 2, 2, 1, 0, "venom", 1, "🕷️"],
+  ["piranha-vermelha", "Piranha-vermelha", "Pygocentrus nattereri", ["pantanal"], "anfibios-repteis", 3, 2, 1, 1, "swarm", 1, "🐟"],
+  ["morcego-vampiro", "Morcego-vampiro", "Desmodus rotundus", ["cerrado"], "aves-mamiferos", 2, 2, 1, 1, "flying", 0, "🦇"],
+  ["mosquito-palha", "Mosquito-palha", "Lutzomyia longipalpis", ["caatinga"], "invertebrados", 1, 1, 1, 0, "venom", 1, "🦟"],
+  ["formiga-lava-pes", "Formiga-lava-pés", "Solenopsis invicta", ["cerrado"], "invertebrados", 1, 2, 1, 0, "swarm", 1, "🐜"],
+  ["urutu-cruzeiro", "Urutu-cruzeiro", "Bothrops alternatus", ["pampa"], "anfibios-repteis", 3, 3, 1, 1, "venom", 1, "🐍"],
+  ["candiru", "Candiru", "Vandellia cirrhosa", ["amazonia"], "anfibios-repteis", 2, 1, 1, 0, "firstStrike", 0, "🐟"],
+  ["surucucu-pico-de-jaca", "Surucucu-pico-de-jaca", "Lachesis muta", ["amazonia"], "anfibios-repteis", 4, 4, 1, 2, "venom", 1, "🐍"],
+  ["lagarta-de-fogo", "Lagarta-de-fogo", "Lonomia obliqua", ["mata-atlantica"], "invertebrados", 2, 2, 1, 0, "venom", 1, "🐛"],
+  ["jararaca-do-norte", "Jararaca-do-norte", "Bothrops atrox", ["amazonia"], "anfibios-repteis", 3, 3, 1, 1, "venom", 1, "🐍"],
+  ["cobra-cipo", "Cobra-cipó", "Philodryas olfersii", ["amazonia"], "anfibios-repteis", 2, 3, 1, 1, "reach", 0, "🐍"],
+  ["aranha-de-alcapao", "Aranha-de-alçapão", "Actinopus robustus", ["mata-atlantica"], "invertebrados", 2, 3, 1, 1, "firstStrike", 0, "🕷️"],
+  ["vespa-caçadora", "Vespa-caçadora", "Pepsis decorata", ["caatinga"], "invertebrados", 3, 2, 1, 1, "flying", 0, "🐝"],
+
+  ["onca-parda", "Onça-parda", "Puma concolor", ["cerrado"], "aves-mamiferos", 4, 4, 1, 2, "bonusAttack", 1, "🐆"],
+  ["cachorro-do-mato", "Cachorro-do-mato", "Cerdocyon thous", ["caatinga"], "aves-mamiferos", 3, 3, 1, 1, "bonusAttack", 1, "🦊"],
+  ["gato-mourisco", "Gato-mourisco", "Herpailurus yagouaroundi", ["cerrado"], "aves-mamiferos", 3, 2, 1, 1, "firstStrike", 0, "🐈"],
+  ["seriema", "Seriema", "Cariama cristata", ["cerrado"], "aves-mamiferos", 3, 3, 1, 1, "firstStrike", 0, "🐦"],
+  ["pica-pau-do-campo", "Pica-pau-do-campo", "Colaptes campestris", ["pampa"], "aves-mamiferos", 2, 3, 1, 1, "bonusAttack", 1, "🐦"],
+  ["tucano-toco", "Tucano-toco", "Ramphastos toco", ["cerrado"], "aves-mamiferos", 3, 3, 1, 1, "flying", 0, "🦜"],
+  ["macaco-prego-preto", "Macaco-prego-preto", "Sapajus nigritus", ["mata-atlantica"], "aves-mamiferos", 3, 3, 1, 1, "swarm", 1, "🐒"],
+  ["quati", "Quati", "Nasua nasua", ["cerrado"], "aves-mamiferos", 2, 3, 1, 1, "bonusAttack", 1, "🦝"],
+  ["jacu", "Jacu", "Penelope obscura", ["mata-atlantica"], "aves-mamiferos", 3, 3, 1, 1, "firstStrike", 0, "🐦"],
+  ["gavião-carijo", "Gavião-carijó", "Rupornis magnirostris", ["cerrado"], "aves-mamiferos", 3, 2, 1, 1, "flying", 0, "🦅"],
+  ["coruja-buraqueira", "Coruja-buraqueira", "Athene cunicularia", ["pampa"], "aves-mamiferos", 2, 3, 1, 1, "flying", 0, "🦉"],
+  ["veado-catingueiro", "Veado-catingueiro", "Subulo gouazoubira", ["caatinga"], "aves-mamiferos", 3, 3, 1, 1, "bonusAttack", 1, "🦌"],
+  ["perdiz", "Perdiz", "Rhynchotus rufescens", ["pampa"], "aves-mamiferos", 2, 3, 1, 1, "firstStrike", 0, "🐦"],
+  ["cachorro-vinagre", "Cachorro-vinagre", "Speothos venaticus", ["amazonia"], "aves-mamiferos", 3, 4, 1, 2, "trample", 0, "🐾"],
+  ["carcara", "Carcará", "Caracara plancus", ["caatinga"], "aves-mamiferos", 3, 3, 1, 1, "flying", 0, "🦅"],
+
+  ["cutia", "Cutia", "Dasyprocta azarae", ["amazonia"], "aves-mamiferos", 2, 3, 1, 1, "swarm", 1, "🐿️"],
+  ["paca", "Paca", "Cuniculus paca", ["amazonia"], "aves-mamiferos", 2, 4, 1, 1, "bonusDefense", 1, "🐹"],
+  ["tapiti", "Tapiti", "Sylvilagus brasiliensis", ["mata-atlantica"], "aves-mamiferos", 1, 3, 1, 0, "regeneration", 0, "🐇"],
+  ["caititu", "Caititu", "Pecari tajacu", ["caatinga"], "aves-mamiferos", 3, 4, 1, 2, "swarm", 1, "🐗"],
+  ["queixada", "Queixada", "Tayassu pecari", ["amazonia"], "aves-mamiferos", 4, 4, 1, 2, "swarm", 1, "🐗"],
+  ["tatu-peba", "Tatu-peba", "Euphractus sexcinctus", ["cerrado"], "aves-mamiferos", 2, 4, 1, 1, "shield", 1, "🦔"],
+  ["coendu", "Coandu", "Coendou prehensilis", ["amazonia"], "aves-mamiferos", 2, 4, 1, 1, "bonusDefense", 1, "🦔"],
+  ["preguica-comum", "Preguiça-comum", "Bradypus variegatus", ["mata-atlantica"], "aves-mamiferos", 1, 5, 1, 1, "regeneration", 0, "🦥"],
+  ["sagui-de-tufo-branco", "Sagui-de-tufo-branco", "Callithrix jacchus", ["mata-atlantica"], "aves-mamiferos", 2, 2, 1, 0, "swarm", 1, "🐒"],
+  ["bugio-preto", "Bugio-preto", "Alouatta caraya", ["pantanal"], "aves-mamiferos", 3, 4, 1, 2, "swarm", 1, "🐒"],
+  ["veado-mateiro", "Veado-mateiro", "Mazama americana", ["amazonia"], "aves-mamiferos", 3, 4, 1, 2, "bonusDefense", 1, "🦌"],
+  ["cagado-de-barbicha", "Cágado-de-barbicha", "Phrynops geoffroanus", ["pantanal"], "anfibios-repteis", 1, 5, 1, 1, "shield", 1, "🐢"],
+  ["jabuti-tinga", "Jabuti-tinga", "Chelonoidis denticulatus", ["amazonia"], "anfibios-repteis", 2, 5, 1, 2, "shield", 1, "🐢"],
+  ["jacu-acu", "Jacupemba", "Penelope superciliaris", ["mata-atlantica"], "aves-mamiferos", 2, 4, 1, 1, "swarm", 1, "🐦"],
+  ["papagaio-verdadeiro", "Papagaio-verdadeiro", "Amazona aestiva", ["cerrado"], "aves-mamiferos", 2, 3, 1, 1, "flying", 0, "🦜"],
+  ["periquito-rico", "Periquito-rico", "Brotogeris tirica", ["mata-atlantica"], "aves-mamiferos", 1, 2, 1, 0, "flying", 0, "🦜"],
+  ["curio", "Curió", "Sporophila angolensis", ["pantanal"], "aves-mamiferos", 1, 2, 1, 0, "swarm", 1, "🐦"],
+  ["capivara", "Capivara", "Hydrochoerus hydrochaeris", ["pantanal"], "aves-mamiferos", 2, 5, 1, 2, "bonusDefense", 1, "🦫"],
+  ["muriqui-do-norte", "Muriqui-do-norte", "Brachyteles hypoxanthus", ["mata-atlantica"], "aves-mamiferos", 3, 4, 1, 2, "swarm", 1, "🐒"],
+  ["aracari-poca", "Araçari-poca", "Selenidera maculirostris", ["mata-atlantica"], "aves-mamiferos", 2, 3, 1, 1, "flying", 0, "🦜"],
+
+  ["anhanga-da-trilha", "Anhangá da Trilha", "", ["amazonia", "cerrado"], "folclore", 3, 4, 0, 2, "firstStrike", 0, "🦌"],
+  ["curupira-da-varzea", "Curupira da Várzea", "", ["amazonia", "pantanal"], "folclore", 3, 5, 0, 3, "regeneration", 0, "🔥"],
+  ["boitata-das-campinas", "Boitatá das Campinas", "", ["pampa", "cerrado"], "folclore", 4, 4, 0, 3, "trample", 0, "🐍"],
+  ["caipora-do-erval", "Caipora do Erval", "", ["pampa", "mata-atlantica"], "folclore", 3, 5, 0, 3, "bonusDefense", 1, "🦌"],
+  ["iara-do-remanso", "Iara do Remanso", "", ["amazonia", "pantanal"], "folclore", 3, 4, 0, 3, "reach", 0, "🧜"],
+  ["matinta-do-brejo", "Matinta do Brejo", "", ["amazonia", "mata-atlantica"], "folclore", 2, 4, 0, 2, "flying", 0, "🦉"],
+  ["minhocao-das-aguas", "Minhocão das Águas", "", ["pantanal", "amazonia"], "folclore", 5, 6, 0, 4, "trample", 0, "🐉"],
+  ["mae-da-mata", "Mãe da Mata", "", ["amazonia", "mata-atlantica"], "folclore", 2, 6, 0, 3, "shield", 2, "🌳"],
+  ["guardiao-da-pedra", "Guardião da Pedra", "", ["caatinga", "cerrado"], "outros-organismos", 2, 7, 0, 3, "wall", 0, "🪨"],
+  ["guardia-da-nascente", "Guardiã da Nascente", "", ["mata-atlantica", "pampa"], "outros-organismos", 2, 5, 0, 3, "regeneration", 0, "💧"],
+  ["espirito-do-taquaral", "Espírito do Taquaral", "", ["amazonia", "cerrado", "mata-atlantica"], "folclore", 3, 5, 0, 3, "swarm", 1, "🎋"]
+].map(createCreature);
+
+function createWall([id, name, biomes, biomeCost, genericCost, defense, emoji]) {
+  return {
+    id, name, group: "outros-organismos", biomes,
+    cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
+    type: "Muralha", attack: 0, defense, abilities: [{ kind: "wall" }],
+    description: "Raízes firmes: permanece imóvel e protege o campo.",
+    image: "", emoji
+  };
+}
+
+const walls = [
+  ["muralha-de-xaxim", "Muralha de Xaxim", ["mata-atlantica"], 1, 1, 6, "🌿"],
+  ["cerca-de-carnauba", "Cerca de Carnaúba", ["caatinga"], 1, 1, 5, "🌴"],
+  ["raizes-do-buriti", "Raízes do Buriti", ["cerrado"], 1, 2, 7, "🌴"],
+  ["barreira-de-samauma", "Barreira de Samaúma", ["amazonia"], 1, 2, 7, "🌳"],
+  ["muro-de-pedra-sabao", "Muro de Pedra-sabão", ["cerrado"], 1, 1, 6, "🪨"],
+  ["esteio-de-imbuia", "Esteio de Imbuia", ["mata-atlantica"], 1, 1, 5, "🌲"],
+  ["cerco-de-aguape", "Cerco de Aguapé", ["pantanal"], 1, 1, 5, "🪷"],
+  ["labirinto-de-tabua", "Labirinto de Tábua", ["pantanal"], 1, 2, 6, "🌾"],
+  ["coroa-de-mandacaru", "Coroa de Mandacaru", ["caatinga"], 1, 1, 5, "🌵"],
+  ["trincheira-de-capim-dourado", "Trincheira de Capim-dourado", ["cerrado"], 1, 1, 5, "🌾"],
+  ["cortina-de-samambaia", "Cortina de Samambaia", ["mata-atlantica"], 1, 1, 6, "🌿"],
+  ["muralha-de-espinilho", "Muralha de Espinilho", ["pampa"], 1, 2, 7, "🌵"]
+].map(createWall);
+
+function createAccessory([id, name, biomes, biomeCost, genericCost, attackBonus, defenseBonus, emoji]) {
+  const abilities = [];
+  return {
+    id, name, group: "outros-organismos", biomes,
+    cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
+    type: "Acessório", target: "ally", attackBonus, defenseBonus, abilities,
+    description: [
+      attackBonus ? `+${attackBonus} de ataque` : "",
+      defenseBonus ? `+${defenseBonus} de defesa` : ""
+    ].filter(Boolean).join(" e ") + " enquanto estiver equipado.",
+    image: "", emoji
+  };
+}
+
+const accessories = [
+  ["escudo-de-casca", "Escudo de Casca", ["amazonia"], 1, 1, 0, 2, "🛡️"],
+  ["capa-de-folhas-prateadas", "Capa de Folhas-prateadas", ["mata-atlantica"], 1, 1, 0, 1, "🍃"],
+  ["lente-de-agua-clara", "Lente de Água Clara", ["pantanal"], 1, 1, 1, 0, "💧"],
+  ["rede-de-fibras", "Rede de Fibras", ["amazonia"], 1, 1, 0, 2, "🕸️"],
+  ["espinho-de-jurema", "Espinho de Jurema", ["caatinga"], 1, 1, 2, 0, "🌵"],
+  ["garra-de-ferro", "Garra de Ferro", ["cerrado"], 1, 1, 2, 0, "🦴"],
+  ["brasa-de-candeia", "Brasa de Candeia", ["cerrado"], 1, 1, 2, 0, "🔥"],
+  ["bico-de-arara", "Bico de Arara", ["amazonia"], 1, 1, 1, 1, "🪶"],
+  ["cipó-de-ancoragem", "Cipó de Ancoragem", ["amazonia"], 1, 1, 0, 2, "🌿"],
+  ["musgo-de-pedra", "Musgo de Pedra", ["pampa"], 1, 1, 0, 2, "🪨"],
+  ["sementes-de-urucum", "Sementes de Urucum", ["mata-atlantica"], 1, 1, 1, 1, "🌱"],
+  ["amuleto-de-seis-rios", "Amuleto de Seis Rios", ["amazonia", "pantanal"], 0, 2, 1, 1, "🔶"],
+  ["manto-de-nevoa", "Manto de Névoa", ["mata-atlantica", "pampa"], 0, 2, 0, 2, "🌫️"]
+].map(createAccessory);
+
+function createEffect([id, name, biomes, biomeCost, genericCost, target, kind, value, emoji]) {
+  const description = kind === "damage"
+    ? `Efeito imediato: causa ${value} de dano a uma criatura rival.`
+    : `Efeito imediato: concede ${value} de escudo a uma criatura aliada.`;
+  return {
+    id, name, group: "folclore", biomes,
+    cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
+    type: "Efeito", target, abilities: [{ kind, value }],
+    description, image: "", emoji
+  };
+}
+
+const effects = [
+  ["brado-do-curupira", "Brado do Curupira", ["amazonia"], 1, 1, "ally", "shield", 2, "🔥"],
+  ["espelho-do-remanso", "Espelho do Remanso", ["pantanal"], 1, 1, "ally", "shield", 2, "🪞"],
+  ["sopro-do-brejo", "Sopro do Brejo", ["mata-atlantica"], 1, 1, "enemy", "damage", 1, "🌫️"],
+  ["mordida-da-sombra", "Mordida da Sombra", ["amazonia"], 1, 1, "enemy", "damage", 2, "🌑"],
+  ["farpa-de-xique-xique", "Farpa de Xique-xique", ["caatinga"], 1, 1, "enemy", "damage", 1, "🌵"],
+  ["nuvem-de-marimbondos", "Nuvem de Marimbondos", ["cerrado"], 1, 2, "enemy", "damage", 2, "🐝"],
+  ["eco-do-urutu", "Eco do Urutu", ["pampa"], 1, 1, "enemy", "damage", 2, "🐍"],
+  ["lodo-escuro", "Lodo Escuro", ["pantanal"], 1, 1, "enemy", "damage", 1, "🫧"],
+  ["sussurro-das-raizes", "Sussurro das Raízes", ["mata-atlantica"], 1, 1, "enemy", "damage", 2, "🌱"],
+  ["estouro-de-taquara", "Estouro de Taquara", ["cerrado"], 1, 1, "enemy", "damage", 2, "🎋"],
+  ["pedra-de-fogo", "Pedra de Fogo", ["caatinga"], 1, 1, "enemy", "damage", 2, "🔥"],
+  ["correnteza-rapida", "Correnteza Rápida", ["pantanal"], 1, 1, "enemy", "damage", 1, "🌊"],
+  ["voo-da-seriema", "Voo da Seriema", ["pampa"], 1, 1, "ally", "shield", 1, "🪶"],
+  ["impacto-do-jatoba", "Impacto do Jatobá", ["amazonia"], 1, 2, "enemy", "damage", 3, "🌳"],
+  ["chamada-do-bando", "Chamada do Bando", ["cerrado"], 1, 1, "ally", "shield", 1, "🐦"],
+  ["casulo-protetor", "Casulo Protetor", ["mata-atlantica"], 1, 1, "ally", "shield", 2, "🪺"],
+  ["folha-de-buriti", "Folha de Buriti", ["pantanal", "cerrado"], 0, 2, "ally", "shield", 1, "🌴"],
+  ["orvalho-da-madrugada", "Orvalho da Madrugada", ["amazonia", "pampa"], 0, 2, "ally", "shield", 2, "💧"]
+].map(createEffect);
+
+function createPhenomenon([id, name, biomes, biomeCost, genericCost, durationMs, emoji]) {
+  return {
+    id, name, group: "folclore", biomes,
+    cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
+    type: "Fenômeno", durationMs, abilities: [{ kind: "slowEnemy", value: 0.5 }],
+    description: `Fenômeno persistente: criaturas rivais avançam com metade da velocidade por ${Math.ceil(durationMs / 1000)} segundos.`,
+    image: "", emoji
+  };
+}
+
+const phenomena = [
+  ["nevoa-da-serra", "Névoa da Serra", ["mata-atlantica"], 1, 1, 7000, "🌫️"],
+  ["chuva-de-estrelas-dagua", "Chuva de Estrelas-d'água", ["pantanal"], 1, 2, 9000, "🌧️"],
+  ["bruma-do-igarape", "Bruma do Igarapé", ["amazonia"], 1, 1, 8000, "🌁"],
+  ["noite-sem-lua", "Noite sem Lua", ["caatinga"], 1, 1, 7000, "🌑"],
+  ["fumaca-de-queimada-distante", "Fumaça Distante", ["cerrado"], 1, 2, 9000, "🌫️"],
+  ["silencio-do-mangue", "Silêncio do Mangue", ["mata-atlantica"], 1, 1, 8000, "🌘"],
+  ["aguas-paradas", "Águas Paradas", ["pantanal"], 1, 2, 10000, "🫧"],
+  ["vento-de-temporal", "Vento de Temporal", ["pampa"], 1, 1, 7000, "🌬️"],
+  ["calor-de-meio-dia", "Calor de Meio-dia", ["caatinga"], 1, 2, 9000, "☀️"]
+].map(createPhenomenon);
+
+const energySources = [
+  ["olho-dagua-do-norte", "Olho-d'Água do Norte", "amazonia", "💧"],
+  ["igarape-de-luz", "Igarapé de Luz", "amazonia", "✨"],
+  ["varzea-verde", "Várzea Verde", "amazonia", "🌿"],
+  ["nascente-da-serra-do-mar", "Nascente da Serra do Mar", "mata-atlantica", "🌊"],
+  ["riacho-de-pedra", "Riacho de Pedra", "mata-atlantica", "🪨"],
+  ["fonte-do-juazeiro", "Fonte do Juazeiro", "caatinga", "🌵"],
+  ["cacimba-das-estrelas", "Cacimba das Estrelas", "caatinga", "⭐"],
+  ["vereda-do-buriti", "Vereda do Buriti", "cerrado", "🌴"],
+  ["campo-de-nascentes", "Campo de Nascentes", "pampa", "🌱"]
+].map(([id, name, produces, emoji]) => ({
+  id, name, group: "outros-organismos", biomes: [produces],
+  cost: {}, type: "Energia", produces, abilities: [],
+  description: `Fonte de Energia: produz Energia de ${BIOMES[produces].label}.`,
+  image: "", emoji
+}));
+
+const ADDITIONAL_CARD_DATA = [
+  ...creatures,
+  ...walls,
+  ...accessories,
+  ...effects,
+  ...phenomena,
+  ...energySources
+];
 
 const RAW_CARD_DATA = [
   {
@@ -248,7 +538,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "☀️"
@@ -263,7 +553,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🐜"
@@ -278,7 +568,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🐾"
@@ -293,7 +583,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "amazonia",
     image: "",
     emoji: "🕸️"
@@ -307,7 +597,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Cerrado e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Cerrado e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "cerrado",
     image: "",
     emoji: "🌾"
@@ -410,7 +700,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "mata-atlantica",
     image: "",
     emoji: "💧"
@@ -439,7 +729,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "caatinga",
     image: "",
     emoji: "🌵"
@@ -468,7 +758,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "pantanal",
     image: "",
     emoji: "🪷"
@@ -512,7 +802,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia volta gradualmente.",
+    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
     produces: "pampa",
     image: "",
     emoji: "🌿"
@@ -943,7 +1233,30 @@ const RAW_CARD_DATA = [
   }
 ];
 
-export const CARD_DATA = RAW_CARD_DATA.map(normalizeCard);
+export const CARD_DATA = [...RAW_CARD_DATA, ...ADDITIONAL_CARD_DATA].map(normalizeCard);
+
+export function filterCardCatalog(cards = CARD_DATA, filters = {}) {
+  const { query = "", type = "", biome = "" } = filters;
+  const normalizedQuery = query.trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+
+  return cards.filter((card) => {
+    if (type && card.type !== type) return false;
+    if (biome && !card.biomes.includes(biome)) return false;
+    if (!normalizedQuery) return true;
+
+    const searchableText = [
+      card.name,
+      card.scientificName || "",
+      card.description,
+      card.biomes.map((key) => `${BIOMES[key].label} ${BIOME_COLOR_THEMES[key].label}`).join(" ")
+    ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    return searchableText.includes(normalizedQuery);
+  });
+}
+
 export const CARDS_BY_ID = new Map(CARD_DATA.map((card) => [card.id, card]));
 
 export function validateCardCatalog(cards = CARD_DATA, deckIds = STARTER_DECK) {
@@ -974,6 +1287,9 @@ export function validateCardCatalog(cards = CARD_DATA, deckIds = STARTER_DECK) {
     card.biomes.forEach((biome) => {
       if (!ENERGY_KEYS.includes(biome)) {
         throw new Error(`${card.name} (${card.id}): bioma inválido "${biome}".`);
+      }
+      if (!BIOME_COLOR_THEMES[biome]) {
+        throw new Error(`${card.name} (${card.id}): referência de cor ausente para "${biome}".`);
       }
     });
     Object.entries(card.cost || {}).forEach(([key, amount]) => {

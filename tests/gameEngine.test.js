@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARD_DATA,
+  BIOME_COLOR_THEMES,
   ENERGY_CARD_TYPE,
   ENERGY_KEYS,
   GENERIC_COST_KEY,
@@ -10,6 +11,7 @@ import {
   INVOKERS,
   FOLKLORE_GUIDES,
   TAXONOMIC_GROUPS,
+  filterCardCatalog,
   normalizeCard,
   validateCardCatalog
 } from "../js/cards.js";
@@ -80,12 +82,9 @@ function makePlayer(id, name) {
     creatures: [],
     energySources: [],
     graveyard: [],
-    sources: makeEnergyPool({ amazonia: 1 }),
-    energy: makeEnergyPool({ amazonia: 1 }),
-    energyProgress: makeEnergyPool(),
-    sourceCooldownIn: 0,
-    drawIn: 0,
-    pendingDraws: 0,
+    sources: makeEnergyPool(),
+    energy: makeEnergyPool(),
+    energySourcePlayedThisTurn: false,
     lostByDeck: false
   };
 }
@@ -96,6 +95,15 @@ function advance(engine, milliseconds) {
   }
 }
 
+function runScheduledAction(engine, delay) {
+  const action = [...engine.timers].find((scheduled) => scheduled.remaining === delay);
+  assert.ok(action, `Ação agendada de ${delay} ms precisa existir.`);
+  globalThis.clearTimeout(action.timer);
+  engine.timers.delete(action);
+  action.timer = null;
+  action.callback();
+}
+
 test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energia", () => {
   const sourceCount = STARTER_DECK.filter((id) =>
     CARD_DATA.find((card) => card.id === id)?.type === ENERGY_CARD_TYPE
@@ -104,6 +112,42 @@ test("o baralho inicial tem pelo menos 41 cartas e recomenda 17 fontes de Energi
   assert.ok(STARTER_DECK.length >= MIN_DECK_SIZE);
   assert.equal(STARTER_DECK.length, 41);
   assert.equal(sourceCount, 17);
+});
+
+test("o catálogo tem 200 cartas únicas identificadas pelos biomas, sem afinidade separada", () => {
+  assert.equal(CARD_DATA.length, 200);
+  assert.equal(new Set(CARD_DATA.map((card) => card.id)).size, 200);
+  assert.ok(CARD_DATA.every((card) => !("affinity" in card)));
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(BIOME_COLOR_THEMES).map(([biome, theme]) => [biome, theme.label])),
+    {
+      "mata-atlantica": "Branca",
+      pantanal: "Azul",
+      caatinga: "Preta",
+      cerrado: "Vermelha",
+      amazonia: "Verde",
+      pampa: "Multicor"
+    }
+  );
+  assert.equal(STARTER_DECK.length, 41);
+});
+
+test("filtros da coleção combinam tipo, bioma e busca sem acentos", () => {
+  const amazonianCreatures = filterCardCatalog(CARD_DATA, {
+    type: "Criatura",
+    biome: "amazonia"
+  });
+  const muriquis = filterCardCatalog(CARD_DATA, { query: "muriqui" });
+  const accentInsensitive = filterCardCatalog(CARD_DATA, { query: "mata atlantica" });
+  const noMatches = filterCardCatalog(CARD_DATA, { query: "carta-inexistente" });
+
+  assert.ok(amazonianCreatures.length > 0);
+  assert.ok(amazonianCreatures.every((card) =>
+    card.type === "Criatura" && card.biomes.includes("amazonia")
+  ));
+  assert.deepEqual(new Set(muriquis.map((card) => card.id)), new Set(["muriqui-do-norte", "muriqui-do-sul"]));
+  assert.ok(accentInsensitive.some((card) => card.id === "muriqui-do-sul"));
+  assert.equal(noMatches.length, 0);
 });
 
 test("cartas associam biomas válidos e custos apenas a energias cadastradas", () => {
@@ -123,12 +167,12 @@ test("cartas associam biomas válidos e custos apenas a energias cadastradas", (
     Object.keys(card.cost).forEach((key) => assert.ok(validCostKeys.has(key), `${card.name}: custo ${key} inválido.`));
     ENERGY_KEYS.forEach((biome) => {
       if (card.cost[biome] > 0) {
-        assert.ok(card.biomes.includes(biome), `${card.name}: exige energia de um bioma sem afinidade.`);
+        assert.ok(card.biomes.includes(biome), `${card.name}: exige energia fora de seus biomas.`);
       }
     });
     if (card.type === ENERGY_CARD_TYPE) {
       assert.ok(ENERGY_KEYS.includes(card.produces), `${card.name}: bioma de energia inválido.`);
-      assert.ok(card.biomes.includes(card.produces), `${card.name}: fonte fora da afinidade do bioma.`);
+      assert.ok(card.biomes.includes(card.produces), `${card.name}: fonte fora de seu bioma.`);
     }
   });
 
@@ -142,27 +186,34 @@ test("cartas associam biomas válidos e custos apenas a energias cadastradas", (
   ].forEach((id) => assert.ok(STARTER_DECK.includes(id), `${id} precisa estar no baralho piloto.`));
 });
 
-test("a partida começa com cinco cartas para cada lado", () => {
+test("a partida começa com cinco cartas, sem Energia e sem descarte forçado", () => {
   const engine = new GameEngine();
 
   engine.startGame();
 
-  assert.equal(engine.state.players.player.hand.length, 5);
+  const player = engine.state.players.player;
+  const computer = engine.state.players.computer;
+  assert.equal(player.hand.length, 5);
   assert.equal(engine.state.players.computer.hand.length, 5);
-  assert.equal(
-    engine.state.players.player.hand.some((card) => card.type === "Criatura"),
-    true
-  );
-  assert.equal(
-    engine.state.players.player.hand.some((card) => card.type === ENERGY_CARD_TYPE),
-    true
-  );
-  assert.equal(engine.state.players.player.hand.length, 5);
-  assert.equal(engine.state.phase, "discard");
-  assert.ok(engine.state.pendingDrawCard);
+  assert.equal(player.hand.some((card) => card.type === "Criatura"), true);
+  assert.equal(player.hand.some((card) => card.type === ENERGY_CARD_TYPE), true);
+  assert.deepEqual(player.sources, makeEnergyPool());
+  assert.deepEqual(player.energy, makeEnergyPool());
+  assert.deepEqual(computer.sources, makeEnergyPool());
+  assert.deepEqual(computer.energy, makeEnergyPool());
+  assert.equal(player.energySources.length, 0);
+  assert.equal(computer.energySources.length, 0);
+  assert.equal(engine.state.phase, "draw");
+  assert.equal(engine.state.pendingDrawCard, null);
+
+  engine.generateTurnEnergy("player");
+  engine.beginMainPhase("player");
+  assert.equal(engine.state.phase, "main");
+  assert.equal(player.hand.length, 5);
+  engine.cancelScheduledActions();
 });
 
-test("mãos iniciais sempre incluem uma fonte e uma criatura com custo acessível", () => {
+test("mãos iniciais sempre incluem uma fonte e uma criatura compatível", () => {
   for (let iteration = 0; iteration < 25; iteration += 1) {
     const engine = new GameEngine();
     engine.startGame();
@@ -206,6 +257,38 @@ test("custos genéricos aceitam qualquer energia sem substituir o custo específ
   player.hand = [lockedCreature];
 
   assert.equal(engine.canPlayCard(lockedCreature.uid), false);
+  engine.cancelScheduledActions();
+});
+
+test("Energia gasta ao invocar só volta no próximo turno do jogador", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const player = engine.getPlayer("player");
+  const creature = makeCard("first-creature", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  const secondCreature = makeCard("second-creature", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  player.sources = makeEnergyPool({ amazonia: 1 });
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  player.hand = [creature, secondCreature];
+  engine.state.phase = "main";
+
+  assert.equal(engine.playCardForSide("player", creature), true);
+  assert.equal(player.energy.amazonia, 0);
+  assert.equal(engine.canPlayCard(secondCreature.uid), false);
+
+  engine.cancelScheduledActions();
+  advance(engine, 11000);
+  assert.equal(player.energy.amazonia, 0);
+
+  engine.startTurn("computer", false);
+  assert.equal(player.energy.amazonia, 0);
+  engine.startTurn("player", false);
+  engine.state.phase = "main";
+  assert.equal(player.energy.amazonia, 1);
+  assert.equal(engine.canPlayCard(secondCreature.uid), true);
   engine.cancelScheduledActions();
 });
 
@@ -342,9 +425,12 @@ test("o jogador descarta uma carta para receber a compra sem passar de cinco", (
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
+  engine.startTurn("computer", false);
+  engine.startTurn("player");
   const discardedCard = player.hand[0];
   const drawnCard = engine.state.pendingDrawCard;
 
+  assert.ok(drawnCard);
   assert.equal(engine.discardForDraw(discardedCard.uid), true);
 
   assert.equal(player.hand.length, 5);
@@ -358,7 +444,6 @@ test("o jogador descarta uma carta para receber a compra sem passar de cinco", (
 test("o computador descarta automaticamente ao comprar com a mão cheia", () => {
   const engine = new GameEngine();
   engine.startGame();
-  engine.discardForDraw(engine.getPlayer("player").hand[0].uid);
   const computer = engine.getPlayer("computer");
 
   engine.startTurn("computer");
@@ -419,6 +504,7 @@ test("a criatura selecionada anda até o ponto clicado na velocidade ajustada", 
   assert.equal(creature.combatTargetX, null);
   assert.equal(creature.holdPosition, true);
 
+  engine.state.activeSide = "computer";
   engine.startTurn("player", false);
   engine.tick(50);
   assert.equal(creature.x, 260);
@@ -450,6 +536,51 @@ test("uma criatura recém-invocada fica virada até o fim do enjoo de invocaçã
   assert.equal(creature.tapped, false);
   assert.equal(creature.canAttack, true);
   assert.ok(creature.x > creature.homeX);
+});
+
+test("formação distribui criaturas em faixas e reserva o centro para Muralhas", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  player.energy.amazonia = 3;
+  const firstAttacker = makeCard("formation-attacker-one");
+  const secondAttacker = makeCard("formation-attacker-two");
+  const wall = makeCard("formation-wall", { type: "Muralha" });
+
+  assert.equal(engine.playCardForSide("player", firstAttacker), true);
+  assert.equal(engine.playCardForSide("player", secondAttacker), true);
+  assert.deepEqual(
+    [firstAttacker.homeY, secondAttacker.homeY],
+    [165, 335]
+  );
+  assert.equal(engine.playCardForSide("player", wall), true);
+
+  assert.equal(wall.homeY, 250);
+  assert.equal(new Set(player.creatures.map((creature) => creature.homeY)).size, 3);
+  engine.cancelScheduledActions();
+});
+
+test("criaturas invocadas após uma Muralha ocupam as faixas laterais", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  player.energy.amazonia = 3;
+  const wall = makeCard("center-wall", { type: "Muralha" });
+  const firstAttacker = makeCard("side-attacker-one");
+  const secondAttacker = makeCard("side-attacker-two");
+
+  assert.equal(engine.playCardForSide("player", wall), true);
+  assert.equal(engine.playCardForSide("player", firstAttacker), true);
+  assert.equal(engine.playCardForSide("player", secondAttacker), true);
+
+  assert.deepEqual(
+    player.creatures.map((creature) => creature.homeY),
+    [250, 165, 335]
+  );
+  assert.equal(new Set(player.creatures.map((creature) => creature.homeY)).size, 3);
+  engine.cancelScheduledActions();
 });
 
 test("pular o combate mantém a fase principal disponível até encerrar o turno", () => {
@@ -492,80 +623,145 @@ test("o jogador pode atribuir um bloqueador a um atacante do computador", () => 
   engine.state.selectedAttackerId = attacker.uid;
 
   engine.assignBlocker(blocker.uid);
-  engine.confirmBlocks();
 
   assert.equal(engine.state.blocks[attacker.uid], blocker.uid);
-  assert.equal(engine.state.phase, "combat-resolution");
+  assert.equal(engine.state.phase, "blockers");
   assert.equal(blocker.combatTargetUid, attacker.uid);
   assert.equal(Boolean(blocker.tapped), false);
+  engine.cancelScheduledActions();
 });
 
-test("cartas de Energia respeitam o cooldown e voltam a ficar disponíveis na mesma fase", () => {
+test("turno do jogador avança sozinho após inatividade e reinicia o prazo após uma ordem", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  engine.state.phase = "energy";
+  engine.state.activeSide = "player";
+  engine.beginMainPhase("player");
+  const originalTimeout = engine.playerTurnTimeout;
+  const creature = makeCard("idle-timeout-creature", { owner: "player" });
+  engine.getPlayer("player").creatures = [creature];
+
+  assert.equal(engine.selectCreatureForOrder(creature.uid), true);
+  assert.notEqual(engine.playerTurnTimeout, originalTimeout);
+
+  runScheduledAction(engine, 30000);
+
+  assert.equal(engine.state.phase, "end");
+  assert.equal(engine.state.activeSide, "player");
+  assert.equal(engine.playerTurnTimeout, null);
+  engine.cancelScheduledActions();
+});
+
+test("a fase de bloqueio avança automaticamente sem botão de confirmação", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const attacker = makeCard("timeout-attacker", { owner: "computer" });
+  const blocker = makeCard("timeout-blocker", { owner: "player" });
+  engine.getPlayer("computer").creatures = [attacker];
+  engine.getPlayer("player").creatures = [blocker];
+  engine.state.activeSide = "computer";
+  engine.state.phase = "blockers";
+  engine.state.attackers = [attacker.uid];
+  engine.resetBlockResolutionTimeout();
+
+  runScheduledAction(engine, 15000);
+
+  assert.equal(engine.state.phase, "combat-resolution");
+  assert.equal(engine.blockResolutionTimeout, null);
+  engine.cancelScheduledActions();
+});
+
+test("o jogador pode jogar apenas uma fonte por turno, mesmo de outro bioma", () => {
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
-  const terrain = {
-    uid: "terrain-test",
-    name: "Fonte de teste",
+  const amazonSource = {
+    uid: "amazon-source-test",
+    name: "Fonte Amazônica",
     type: ENERGY_CARD_TYPE,
     produces: "amazonia",
     cost: {}
   };
-  player.hand = [terrain];
+  const cerradoSource = {
+    uid: "cerrado-source-test",
+    name: "Fonte do Cerrado",
+    type: ENERGY_CARD_TYPE,
+    produces: "cerrado",
+    cost: {}
+  };
+  player.hand = [amazonSource, cerradoSource];
   engine.state.phase = "main";
 
-  assert.equal(engine.canPlayCard(terrain.uid), true);
-  assert.equal(engine.playCard(terrain.uid), true);
-  player.hand.push({ ...terrain, uid: "second-terrain-test" });
-  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+  assert.equal(engine.canPlayCard(amazonSource.uid), true);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), true);
+  assert.equal(engine.playCard(amazonSource.uid), true);
+  assert.equal(player.sources.amazonia, 1);
+  assert.equal(player.energy.amazonia, 1);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+  assert.equal(player.sources.cerrado, 0);
+  assert.equal(player.energy.cerrado, 0);
   advance(engine, 4000);
-  assert.equal(engine.canPlayCard("second-terrain-test"), true);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+  assert.equal(engine.playCardForSide("player", cerradoSource), false);
+  engine.state.phase = "second-main";
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+
+  engine.startTurn("player", false);
+  assert.equal(player.energySourcePlayedThisTurn, true);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+
+  engine.startTurn("computer", false);
+  engine.startTurn("player", false);
+  engine.state.phase = "main";
+  assert.equal(player.energySourcePlayedThisTurn, false);
+  assert.equal(player.energy.amazonia, 1);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), true);
+  assert.equal(engine.playCard(cerradoSource.uid), true);
+  assert.equal(player.sources.cerrado, 1);
+  assert.equal(player.energy.cerrado, 1);
   engine.state.phase = "attackers";
-  assert.equal(engine.canPlayCard("second-terrain-test"), false);
+  assert.equal(engine.canPlayCard(cerradoSource.uid), false);
+  engine.cancelScheduledActions();
 });
 
-test("cada carta jogada agenda uma compra e a Energia recarrega continuamente", () => {
+test("jogar cartas não compra cartas; cada turno compra uma carta no início", () => {
   const engine = new GameEngine();
   engine.startGame();
   const player = engine.getPlayer("player");
   const terrain = {
-    uid: "draw-after-play",
-    name: "Fonte de teste",
+    uid: "source-no-draw",
+    name: "Fonte sem compra",
     type: ENERGY_CARD_TYPE,
     produces: "amazonia",
     cost: {}
   };
-  engine.state.pendingDrawCard = null;
-  engine.state.pendingDrawResumePhase = null;
-  const phenomena = ["draw-phenomenon-1", "draw-phenomenon-2"].map((uid) => ({
-    uid,
-    name: uid,
-    type: "Fenômeno",
-    target: "ally",
-    cost: makeCost(),
-    abilities: [{ kind: "shield", value: 1 }]
-  }));
-  const ally = makeCard("draw-ally");
-  player.creatures = [ally];
-  const expectedDraws = player.deck.slice(-3);
-  player.hand = [terrain, ...phenomena];
+  const creature = makeCard("creature-no-draw", {
+    cost: makeCost({ amazonia: 1 })
+  });
+  player.hand = [terrain, creature];
+  const deckCount = player.deck.length;
   engine.state.phase = "main";
 
   assert.equal(engine.playCardForSide("player", terrain), true);
-  assert.equal(player.sources.amazonia, 2);
-  assert.equal(player.energy.amazonia, 2);
-  assert.equal(player.pendingDraws, 1);
-  phenomena.forEach((card) => {
-    assert.equal(engine.playCard(card.uid), true);
-    assert.equal(engine.resolveTargetedCard(ally.uid), true);
-  });
-  assert.equal(player.pendingDraws, 3);
+  assert.equal(player.sources.amazonia, 1);
+  assert.equal(player.energy.amazonia, 1);
+  assert.equal(player.hand.length, 1);
+  assert.equal(engine.playCard(creature.uid), true);
+  assert.equal(player.hand.length, 0);
+  assert.equal(player.deck.length, deckCount);
 
-  player.energy.amazonia = 0;
-  advance(engine, 2700);
-  expectedDraws.forEach((card) => assert.equal(player.hand.includes(card), true));
-  advance(engine, 9100);
-  assert.equal(player.energy.amazonia, 2);
+  advance(engine, 4000);
+  assert.equal(player.hand.length, 0);
+  assert.equal(player.deck.length, deckCount);
+
+  engine.startTurn("computer", false);
+  engine.startTurn("player");
+  assert.equal(player.hand.length, 1);
+  assert.equal(player.deck.length, deckCount - 1);
+  assert.equal(player.energy.amazonia, 1);
+  engine.cancelScheduledActions();
 });
 
 test("esgotar o grimório ao comprar encerra a partida com derrota", () => {
@@ -574,6 +770,7 @@ test("esgotar o grimório ao comprar encerra a partida com derrota", () => {
   const player = engine.getPlayer("player");
   player.deck = [];
 
+  engine.startTurn("computer", false);
   engine.startTurn("player");
 
   assert.equal(player.lostByDeck, true);
@@ -617,6 +814,56 @@ test("regeneração ativada salva a criatura e a devolve ao invocador", () => {
   assert.equal(defender.tapped, true);
   assert.equal(defender.regenerationReady, false);
   assert.equal(engine.getPlayer("computer").creatures.length, 0);
+});
+
+test("criaturas voadoras podem bloquear criaturas terrestres, mas não o contrário", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  const perereca = makeCard("perereca-sapo-da-mao", {
+    owner: "player",
+    attack: 1,
+    defense: 3,
+    currentDefense: 3,
+    abilities: [{ kind: "flying" }],
+    x: 560,
+    y: 250
+  });
+  const groundAttacker = makeCard("ground-attacker", {
+    owner: "computer",
+    attack: 2,
+    defense: 2,
+    currentDefense: 2,
+    x: 520,
+    y: 250
+  });
+  engine.getPlayer("player").creatures = [perereca];
+  engine.getPlayer("computer").creatures = [groundAttacker];
+  engine.state.blocks[groundAttacker.uid] = perereca.uid;
+
+  engine.resolveMovementCollisions();
+
+  assert.equal(engine.state.clashes.length, 1);
+  assert.equal(perereca.engagedWithUid, groundAttacker.uid);
+  assert.equal(groundAttacker.engagedWithUid, perereca.uid);
+
+  const flyingAttacker = makeCard("flying-attacker", {
+    owner: "computer",
+    abilities: [{ kind: "flying" }]
+  });
+  const groundBlocker = makeCard("ground-blocker", {
+    owner: "player"
+  });
+  engine.getPlayer("computer").creatures = [flyingAttacker];
+  engine.getPlayer("player").creatures = [groundBlocker];
+  engine.state.blocks = {};
+  engine.state.selectedAttackerId = flyingAttacker.uid;
+  engine.state.phase = "blockers";
+  engine.state.activeSide = "computer";
+  engine.state.attackers = [flyingAttacker.uid];
+
+  engine.assignBlocker(groundBlocker.uid);
+  assert.equal(engine.state.blocks[flyingAttacker.uid], undefined);
+  assert.match(engine.state.message, /não pode bloquear uma criatura voadora sem Voar ou Alcance/);
 });
 
 test("Voar exige Voar ou Alcance para bloquear e Muralhas jogadas não marcham", () => {
@@ -807,6 +1054,7 @@ test("ao atingir o refúgio inimigo, a criatura causa dano e volta virada para c
   assert.equal(attacker.tapped, true);
   assert.equal(attacker.x, attacker.homeX);
 
+  engine.state.activeSide = "computer";
   engine.startTurn("player", false);
 
   assert.equal(attacker.tapped, false);
@@ -1121,6 +1369,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
     name: "Capivara",
     group: "aves-mamiferos",
     biomes: ["pantanal"],
+    affinity: "orange",
     cost: { pantanal: 1 },
     type: "Criatura",
     attack: 2,
@@ -1129,6 +1378,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
 
   assert.equal(minimal.cost.generic, 0);
   assert.equal(minimal.cost.pantanal, 1);
+  assert.equal(minimal.affinity, undefined);
   assert.deepEqual(minimal.abilities, []);
   assert.equal(minimal.image, "");
 
@@ -1142,7 +1392,7 @@ test("normalizeCard e validateCardCatalog validam novas cartas e impedem IDs dup
   );
 });
 
-test("baralhos customizados definem o bioma inicial automaticamente", () => {
+test("baralhos customizados definem o invocador e começam sem Energia", () => {
   const pantanalDeck = [
     ...Array(20).fill("baia-pantaneira"),
     ...Array(21).fill("tuiuiu")
@@ -1151,8 +1401,9 @@ test("baralhos customizados definem o bioma inicial automaticamente", () => {
   engine.startGame({ playerDeck: pantanalDeck });
 
   const player = engine.getPlayer("player");
-  assert.equal(player.sources.pantanal, 1);
-  assert.equal(player.energy.pantanal, 1);
+  assert.equal(player.invoker.biome, "pantanal");
+  assert.equal(player.sources.pantanal, 0);
+  assert.equal(player.energy.pantanal, 0);
   assert.equal(player.sources.amazonia, 0);
   assert.equal(player.hand.some((card) => card.id === "baia-pantaneira"), true);
   assert.equal(player.hand.some((card) => card.id === "tuiuiu"), true);

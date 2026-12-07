@@ -41,23 +41,77 @@
         </div>
         <ol class="rule-list">
           <li><strong>Proteja o Equilíbrio:</strong> ambos começam com 20. Reduza o rival a zero para vencer.</li>
-          <li><strong>Conquiste Energia:</strong> jogue fontes nas fases principais e use sua recarga para invocar cartas.</li>
+          <li><strong>Conquiste Energia:</strong> todos começam sem fontes; jogue uma fonte da mão por turno. A Energia gasta volta no início do seu próximo turno.</li>
           <li><strong>Ative suas criaturas:</strong> compre cartas, selecione bichos e dê ordens de movimento ou interceptação no combate.</li>
           <li><strong>Não deixe o baralho acabar:</strong> não poder comprar uma carta encerra a partida.</li>
         </ol>
         <details class="rules-details">
           <summary>Ver regras completas</summary>
           <ul>
-            <li>Compre uma carta no início do turno e outra após jogar cada carta. A mão comporta até cinco; se estiver cheia, descarte uma.</li>
+            <li>O jogador inicial não compra no primeiro turno. Depois, compre uma carta no início de cada turno; jogar cartas não compra cartas. A mão comporta até cinco; se estiver cheia, descarte uma.</li>
             <li>Energia Natural é um custo genérico pago com qualquer Energia dos seis biomas.</li>
-            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. Muralhas ficam paradas.</li>
-            <li>Crie ordens de bloqueio ao atacar ou defendê-las contra o computador.</li>
+            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. As criaturas ocupam faixas separadas; Muralhas priorizam o centro e as demais, as laterais. Muralhas ficam paradas.</li>
+            <li>Bloqueie clicando em uma criatura rival e depois em uma sua desvirada; Voar e Alcance determinam quais criaturas podem bloquear.</li>
             <li>Ao atingir o invocador rival, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
           </ul>
         </details>
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
-        <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
+        <div class="start-actions">
+          <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
+          <button id="open-collection" class="button button-quiet" type="button">Explorar coleção de cartas</button>
+        </div>
       </div>
+    </section>
+
+    <section id="collection-screen" class="collection-screen" aria-labelledby="collection-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Grimório da floresta</p>
+          <h2 id="collection-title">Coleção de cartas</h2>
+          <p>As cores identificam visualmente cada bioma; não adicionam regras ou custos.</p>
+        </div>
+        <button id="back-to-start" class="button button-quiet" type="button">Voltar</button>
+      </header>
+
+      <p class="collection-color-legend">
+        Mata Atlântica: branca · Pantanal: azul · Caatinga: preta · Cerrado: vermelha ·
+        Amazônia: verde · Pampa: multicor
+      </p>
+      <div class="collection-filters" aria-label="Filtros da coleção">
+        <label class="collection-filter" for="collection-search">
+          Buscar carta
+          <input id="collection-search" type="search" placeholder="Nome, espécie ou texto">
+        </label>
+        <label class="collection-filter" for="collection-type">
+          Tipo de carta
+          <select id="collection-type">
+            <option value="">Todos os tipos</option>
+            <option value="Criatura">Criatura</option>
+            <option value="Muralha">Muralha</option>
+            <option value="Energia">Energia</option>
+            <option value="Acessório">Acessório</option>
+            <option value="Efeito">Efeito</option>
+            <option value="Fenômeno">Fenômeno</option>
+          </select>
+        </label>
+        <label class="collection-filter" for="collection-biome">
+          Bioma
+          <select id="collection-biome">
+            <option value="">Todos os biomas</option>
+            <option value="mata-atlantica">Mata Atlântica · branca</option>
+            <option value="pantanal">Pantanal · azul</option>
+            <option value="caatinga">Caatinga · preta</option>
+            <option value="cerrado">Cerrado · vermelha</option>
+            <option value="amazonia">Amazônia · verde</option>
+            <option value="pampa">Pampa · multicor</option>
+          </select>
+        </label>
+      </div>
+      <div class="collection-toolbar">
+        <p id="collection-results" aria-live="polite"></p>
+        <button id="clear-collection-filters" class="button button-quiet" type="button">Limpar filtros</button>
+      </div>
+      <div id="collection-grid" class="collection-grid"></div>
     </section>
 
     <section id="game-screen" class="game-screen" hidden>
@@ -69,9 +123,10 @@
         <div class="turn-display">
           <span id="game-state" class="turn-label" aria-live="polite">Preparando a batalha</span>
           <span id="phase-label" class="phase-label">Cada invocador prepara suas criaturas e fontes de Energia.</span>
-          <div id="phase-actions" class="phase-actions"></div>
+          <div id="creature-actions" class="creature-actions"></div>
         </div>
         <div class="topbar-actions">
+          <button id="toggle-effects" class="button button-quiet" type="button" aria-pressed="false">Efeitos: completos</button>
           <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
           <button id="new-game" class="button button-quiet" type="button">Nova batalha</button>
         </div>
@@ -120,6 +175,10 @@
       <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
         <p class="battlefield-help">Criaturas desviradas marcham automaticamente. Selecione uma sua e clique numa rival para interceptar ou num espaço vazio para manter posição.</p>
       </section>
+      <dialog id="field-card-dialog" class="field-card-dialog" aria-labelledby="field-card-title">
+        <button id="close-field-card" class="field-card-close" type="button" aria-label="Fechar detalhes da carta">×</button>
+        <div id="field-card-content"></div>
+      </dialog>
       <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
 
       <section class="hand-panel">
@@ -127,9 +186,9 @@
           <div>
             <p class="panel-kicker">Ações disponíveis</p>
             <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
-            <p>Compre no início do turno e após jogar uma carta; se a mão chegar a cinco, descarte uma para receber a nova.</p>
+            <p>Compre uma carta no início do turno; o jogador inicial não compra no primeiro. Se a mão estiver cheia, descarte uma para recebê-la.</p>
           </div>
-          <p class="hand-tip">Jogue cartas nas fases principais. As criaturas marcham pelo campo em tempo real.</p>
+          <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. O turno avança automaticamente após 30 segundos sem ações.</p>
         </div>
         <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
         <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>

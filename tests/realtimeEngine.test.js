@@ -387,6 +387,29 @@ test("voadores só podem ser interceptados por voadores ou criaturas com alcance
   ), flying);
 });
 
+test("criatura voadora pode adquirir alvo terrestre, mas alvo terrestre não adquire voador", () => {
+  const engine = new GameEngine({ random: () => 0.5 });
+  engine.startGame();
+  const perereca = makeCreature("perereca-sapo-da-mao", {
+    abilities: [{ kind: "flying" }]
+  });
+  const ground = makeCreature("ground");
+
+  assert.equal(engine.acquireTarget(perereca, {
+    creatures: [ground]
+  }).uid, ground.uid);
+
+  assert.equal(engine.acquireTarget(
+    makeCreature("ground-attacker"),
+    { creatures: [perereca] }
+  ), null);
+
+  assert.equal(engine.acquireTarget(
+    makeCreature("reach", { abilities: [{ kind: "reach" }] }),
+    { creatures: [perereca] }
+  ).uid, perereca.uid);
+});
+
 test("muralhas permanecem no lugar e não recebem ordens de movimento", () => {
   const engine = new GameEngine({ random: () => 0.5 });
   engine.startGame();

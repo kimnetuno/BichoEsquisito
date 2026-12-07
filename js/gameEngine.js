@@ -7,14 +7,17 @@ const MAX_FIELD_SIZE = 3;
 const PHASE_PAUSE = 1200;
 const COMPUTER_PAUSE = 2000;
 const TURN_PAUSE = 2200;
+const PLAYER_TURN_IDLE_MS = 30000;
+const BLOCKING_IDLE_MS = 15000;
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const COMBAT_MOVE_SPEED = 50;
-const DRAW_AFTER_PLAY_MS = 900;
-const ENERGY_RECHARGE_MS = 10000;
-const SOURCE_COOLDOWN_MS = 4000;
 const SUMMONING_DELAY_MS = 1600;
-const ENERGY_PER_SOURCE = 2;
+const FORMATION_LANES = [
+  { id: "upper", y: 165 },
+  { id: "center", y: 250 },
+  { id: "lower", y: 335 }
+];
 
 function createEnergyPool() {
   return Object.fromEntries(ENERGY_KEYS.map((key) => [key, 0]));
@@ -91,12 +94,9 @@ function createPlayer(id, name, deckIds = STARTER_DECK, random = Math.random, in
     creatures: [],
     energySources: [],
     graveyard: [],
-    sources: { ...createEnergyPool(), [startingBiome]: 1 },
-    energy: { ...createEnergyPool(), [startingBiome]: 1 },
-    energyProgress: createEnergyPool(),
-    sourceCooldownIn: 0,
-    drawIn: 0,
-    pendingDraws: 0,
+    sources: createEnergyPool(),
+    energy: createEnergyPool(),
+    energySourcePlayedThisTurn: false,
     lostByDeck: false
   };
 }
@@ -165,7 +165,7 @@ function getComputerDiscardValue(card, player) {
     const sourceCount = player.energySources.filter((source) => source.produces === card.produces).length;
     const hasUnmetCreatureCost = player.hand.some((heldCard) =>
       isCreatureCard(heldCard)
-      && heldCard.cost[card.produces] > sourceCount + (card.produces === "amazonia" ? 1 : 0)
+      && heldCard.cost[card.produces] > sourceCount
     );
     return sourceCount > 0 ? 0 : hasUnmetCreatureCost ? 5 : 1;
   }
@@ -198,6 +198,24 @@ function isWall(creature) {
   return creature.type === "Muralha" || hasAbility(creature, "wall");
 }
 
+function getFormationLane(creature) {
+  const y = Number.isFinite(creature.homeY) ? creature.homeY : creature.y;
+  if (!Number.isFinite(y)) return null;
+  return FORMATION_LANES.reduce((nearest, lane) =>
+    Math.abs(lane.y - y) < Math.abs(nearest.y - y) ? lane : nearest
+  );
+}
+
+function chooseFormationLane(creatures, blocker) {
+  const occupied = new Set(creatures.map(getFormationLane).filter(Boolean).map((lane) => lane.id));
+  const preferredLanes = blocker
+    ? ["center", "upper", "lower"]
+    : ["upper", "lower", "center"];
+  return preferredLanes
+    .map((id) => FORMATION_LANES.find((lane) => lane.id === id))
+    .find((lane) => !occupied.has(lane.id));
+}
+
 export class GameEngine {
   constructor({ onUpdate = () => {}, onEffect = () => {}, random = Math.random } = {}) {
     this.onUpdate = onUpdate;
@@ -206,16 +224,18 @@ export class GameEngine {
     this.state = null;
     this.timers = new Set();
     this.pausedActions = [];
+    this.playerTurnTimeout = null;
+    this.blockResolutionTimeout = null;
   }
 
   schedule(callback, delay) {
-    this.scheduleAction({ callback, remaining: delay, dueAt: 0, timer: null });
+    return this.scheduleAction({ callback, remaining: delay, dueAt: 0, timer: null });
   }
 
   scheduleAction(action) {
     if (this.state && this.state.paused) {
       this.pausedActions.push(action);
-      return;
+      return action;
     }
 
     action.dueAt = Date.now() + action.remaining;
@@ -225,13 +245,46 @@ export class GameEngine {
       action.remaining = 0;
       action.callback();
     }, action.remaining);
+    if (typeof action.timer?.unref === "function") action.timer.unref();
     this.timers.add(action);
+    return action;
+  }
+
+  cancelScheduledAction(action) {
+    if (!action) return;
+    if (action.timer !== null) globalThis.clearTimeout(action.timer);
+    this.timers.delete(action);
+    this.pausedActions = this.pausedActions.filter((scheduled) => scheduled !== action);
+  }
+
+  resetPlayerTurnTimeout() {
+    if (!this.state || this.state.activeSide !== "player" || this.state.phase !== "main") return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = this.schedule(() => {
+      this.playerTurnTimeout = null;
+      if (!this.state || this.state.ended || this.state.activeSide !== "player"
+        || this.state.phase !== "main") return;
+      this.beginCombat();
+      this.confirmAttackers();
+      this.endPlayerTurn();
+    }, PLAYER_TURN_IDLE_MS);
+  }
+
+  resetBlockResolutionTimeout() {
+    if (!this.state || this.state.phase !== "blockers") return;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = this.schedule(() => {
+      this.blockResolutionTimeout = null;
+      this.confirmBlocks();
+    }, BLOCKING_IDLE_MS);
   }
 
   cancelScheduledActions() {
     this.timers.forEach((action) => globalThis.clearTimeout(action.timer));
     this.timers.clear();
     this.pausedActions = [];
+    this.playerTurnTimeout = null;
+    this.blockResolutionTimeout = null;
   }
 
   togglePause() {
@@ -316,7 +369,7 @@ export class GameEngine {
       clashes: []
     };
     this.record("A batalha começou. Cada lado recebeu cinco cartas.");
-    this.startTurn("player");
+    this.startTurn("player", false);
   }
 
   getPlayer(side) {
@@ -329,32 +382,21 @@ export class GameEngine {
       .find((creature) => creature.uid === uid);
   }
 
-  energyCapacity(player, group) {
-    return player.sources[group] * ENERGY_PER_SOURCE;
-  }
-
-  updateEnergy(player, delta) {
-    ENERGY_KEYS.forEach((group) => {
-      const sources = player.sources[group];
-      if (sources <= 0 || player.energy[group] >= this.energyCapacity(player, group)) {
-        player.energyProgress[group] = 0;
-        return;
-      }
-
-      player.energyProgress[group] += (delta * sources) / ENERGY_RECHARGE_MS;
-      while (player.energyProgress[group] >= 1
-        && player.energy[group] < this.energyCapacity(player, group)) {
-        player.energy[group] += 1;
-        player.energyProgress[group] -= 1;
-      }
-    });
-  }
-
   startTurn(side, draw = true) {
     if (!this.state || this.state.ended) return;
+    const isInitialTurn = side === "player" && this.state.turnNumber === 0;
+    if (this.state.activeSide === side && !isInitialTurn) return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = null;
     if (this.resolvePendingClashes()) return;
 
     const player = this.getPlayer(side);
+    player.energySourcePlayedThisTurn = false;
+    ENERGY_KEYS.forEach((group) => {
+      player.energy[group] = player.sources[group];
+    });
     this.state.activeSide = side;
     this.state.phase = "draw";
     this.state.pendingTargetCardId = null;
@@ -427,8 +469,8 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "draw") return;
     const player = this.getPlayer(side);
     this.state.phase = "energy";
-    this.state.message = `Fase de Energia: as fontes de ${player.name} continuam recarregando automaticamente.`;
-    this.record(`${player.name} iniciou a fase de Energia com os recursos acumulados.`);
+    this.state.message = `Fase de Energia: as fontes de ${player.name} estão renovadas para este turno.`;
+    this.record(`${player.name} renovou as fontes de Energia para o turno.`);
     this.emit();
     this.schedule(() => this.beginMainPhase(side), PHASE_PAUSE);
   }
@@ -437,10 +479,14 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== side || this.state.phase !== "energy") return;
     const turnText = side === "player" ? "Sua vez" : "Turno do computador";
     this.state.phase = "main";
-    this.state.message = `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
+    this.state.message = side === "player"
+      ? "Sua vez. Jogue cartas e dê ordens; o turno avança após 30 segundos sem ações."
+      : `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
     this.emit();
     if (side === "computer") {
       this.schedule(() => this.startComputerMain(), COMPUTER_PAUSE);
+    } else {
+      this.resetPlayerTurnTimeout();
     }
   }
 
@@ -455,7 +501,7 @@ export class GameEngine {
     const player = this.getPlayer("player");
     const card = player.hand.find((heldCard) => heldCard.uid === uid);
     if (!card) return false;
-    if (card.type === ENERGY_CARD_TYPE) return player.sourceCooldownIn <= 0;
+    if (card.type === ENERGY_CARD_TYPE) return !player.energySourcePlayedThisTurn;
     if (isCreatureCard(card)) {
       return player.creatures.length < MAX_FIELD_SIZE && canPay(player, card.cost);
     }
@@ -476,6 +522,7 @@ export class GameEngine {
       this.state.pendingTargetCardId = null;
       this.state.message = "A escolha do alvo foi cancelada.";
       this.emit();
+      this.resetPlayerTurnTimeout();
       return true;
     }
     if (!this.canPlayCard(uid)) return false;
@@ -486,6 +533,7 @@ export class GameEngine {
       const targetDescription = card.target === "enemy" ? "rival" : "aliada";
       this.state.message = `${card.name}: escolha uma criatura ${targetDescription} como alvo.`;
       this.emit();
+      this.resetPlayerTurnTimeout();
       return true;
     }
     return this.playCardForSide("player", card);
@@ -508,7 +556,6 @@ export class GameEngine {
     this.state.pendingDrawCard = null;
     this.state.pendingDrawResumePhase = null;
     this.state.phase = resumePhase;
-    if (player.pendingDraws > 0) player.drawIn = DRAW_AFTER_PLAY_MS;
     this.state.message = `Você descartou ${discardedCard.name} e colocou ${drawnCard.name} na mão.`;
     this.record(this.state.message);
     this.emit();
@@ -516,69 +563,23 @@ export class GameEngine {
     return true;
   }
 
-  scheduleDrawAfterPlay(player) {
-    player.pendingDraws += 1;
-    if (player.drawIn <= 0) player.drawIn = DRAW_AFTER_PLAY_MS;
-  }
-
-  drawCardForPlayer(player) {
-    if (this.state.ended || player.lostByDeck) return false;
-    const card = this.takeCard(player);
-    if (!card) {
-      player.lostByDeck = true;
-      this.state.message = `${player.name} não conseguiu comprar: o baralho acabou.`;
-      this.record(this.state.message);
-      this.checkWinner();
-      return false;
-    }
-
-    if (player.hand.length >= MAX_HAND_SIZE) {
-      if (player.id === "computer") {
-        const discardedCard = [...player.hand]
-          .sort((left, right) =>
-            getComputerDiscardValue(left, player) - getComputerDiscardValue(right, player)
-          )[0];
-        if (!discardedCard) throw new Error("O computador precisa descartar uma carta para respeitar o limite da mão.");
-        removeFromHand(player, discardedCard);
-        player.graveyard.push(discardedCard);
-        player.hand.push(card);
-        this.state.message = `${player.name} descartou ${discardedCard.name} e recebeu ${card.name}.`;
-        this.record(this.state.message);
-        return true;
-      }
-
-      this.state.pendingDrawCard = card;
-      this.state.pendingDrawResumePhase = this.state.phase;
-      this.state.phase = "discard";
-      this.state.message = `Sua mão está cheia. Descarte uma carta para receber ${card.name}.`;
-      this.record(this.state.message);
-      return true;
-    }
-
-    player.hand.push(card);
-    this.state.message = `${player.name} comprou ${card.name}.`;
-    this.record(this.state.message);
-    return true;
-  }
-
   playCardForSide(side, card, targetUid = null) {
     const player = this.getPlayer(side);
     if (card.type === ENERGY_CARD_TYPE) {
-      if (player.sourceCooldownIn > 0) return false;
+      if (player.energySourcePlayedThisTurn) return false;
       player.energySources.push(card);
       player.sources[card.produces] += 1;
       player.energy[card.produces] = Math.min(
-        player.sources[card.produces] * ENERGY_PER_SOURCE,
+        player.sources[card.produces],
         player.energy[card.produces] + 1
       );
-      player.energyProgress[card.produces] = 0;
-      player.sourceCooldownIn = SOURCE_COOLDOWN_MS;
+      player.energySourcePlayedThisTurn = true;
       removeFromHand(player, card);
-      this.scheduleDrawAfterPlay(player);
-      this.state.message = `${player.name} jogou ${card.name}. A fonte adicionou Energia ${BIOMES[card.produces].label} e recarregará automaticamente.`;
-      this.record(`${this.state.message} A próxima fonte ficará disponível após o tempo de recarga.`);
+      this.state.message = `${player.name} jogou ${card.name} e recebeu 1 Energia ${BIOMES[card.produces].label}.`;
+      this.record(`${this.state.message} Uma fonte de Energia pode ser jogada por turno.`);
       this.onEffect("leaves");
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -644,10 +645,10 @@ export class GameEngine {
       }
 
       this.record(this.state.message);
-      this.scheduleDrawAfterPlay(player);
       this.refreshCombatAnimation();
       this.onEffect("spell", { side, targetUid: target.uid });
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -662,11 +663,11 @@ export class GameEngine {
         side,
         remainingMs: card.durationMs
       });
-      this.scheduleDrawAfterPlay(player);
       this.state.message = `${card.name} alterou o campo por ${Math.ceil(card.durationMs / 1000)} segundos.`;
       this.record(this.state.message);
       this.onEffect("spell", { side });
       this.emit();
+      if (side === "player") this.resetPlayerTurnTimeout();
       return true;
     }
 
@@ -680,14 +681,17 @@ export class GameEngine {
     card.tapped = true;
     card.summoningSicknessIn = SUMMONING_DELAY_MS;
     card.owner = side;
-    if (isWall(card)) {
+    const blocker = isWall(card);
+    const lane = chooseFormationLane(player.creatures, blocker);
+    if (!lane) throw new Error("Não há espaço livre na formação para posicionar a criatura.");
+    if (blocker) {
       const wallIndex = player.creatures.filter((creature) => isWall(creature)).length;
       const wallOffset = 250 + wallIndex * 48;
       card.x = side === "player" ? wallOffset : FIELD_WIDTH - wallOffset;
-      card.y = FIELD_HEIGHT / 2;
+      card.y = lane.y;
     } else {
       card.x = side === "player" ? 160 : FIELD_WIDTH - 160;
-      card.y = 115 + (player.creatures.length % 5) * 68;
+      card.y = lane.y;
     }
     card.homeX = card.x;
     card.homeY = card.y;
@@ -696,7 +700,6 @@ export class GameEngine {
     card.combatTargetUid = null;
     if (hasAbility(card, "shield")) card.shield += getAbilityValue(card, "shield");
     player.creatures.push(card);
-    this.scheduleDrawAfterPlay(player);
     this.refreshCombatAnimation();
     this.state.message = isWall(card)
       ? `${player.name} posicionou ${card.name} no corredor de avanço; ela ficará virada por alguns instantes antes de bloquear.`
@@ -704,6 +707,7 @@ export class GameEngine {
     this.record(`${this.state.message} ${card.description}`);
     this.onEffect("spark");
     this.emit();
+    if (side === "player") this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -795,6 +799,7 @@ export class GameEngine {
         : `${creature.name} selecionada. Clique numa rival para interceptá-la ou num espaço vazio para mover e manter posição.`
       : "Ordem manual cancelada.";
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -806,6 +811,7 @@ export class GameEngine {
     this.state.message = `${creature.name} preparou a regeneração.`;
     this.record(this.state.message);
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -829,6 +835,7 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
@@ -847,11 +854,14 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetPlayerTurnTimeout();
     return true;
   }
 
   confirmAttackers() {
     if (!this.state || this.state.paused || this.state.phase !== "attackers" || this.state.activeSide !== "player") return;
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
     this.assignComputerDefenders();
     this.state.attackers = [];
     this.state.selectedAttackers = [];
@@ -899,6 +909,7 @@ export class GameEngine {
     this.state.selectedAttackerId = uid;
     this.state.message = "Agora clique em uma criatura sua desvirada para redirecioná-la contra essa rival.";
     this.emit();
+    this.resetBlockResolutionTimeout();
   }
 
   assignBlocker(blockerUid) {
@@ -931,10 +942,13 @@ export class GameEngine {
     this.record(this.state.message);
     this.refreshCombatAnimation();
     this.emit();
+    this.resetBlockResolutionTimeout();
   }
 
   confirmBlocks() {
     if (!this.state || this.state.paused || this.state.phase !== "blockers" || this.state.activeSide !== "computer") return;
+    this.cancelScheduledAction(this.blockResolutionTimeout);
+    this.blockResolutionTimeout = null;
     const blocks = Object.keys(this.state.blocks).length;
     this.state.phase = "combat-resolution";
     this.state.selectedAttackerId = null;
@@ -954,9 +968,10 @@ export class GameEngine {
   endPlayerTurn() {
     if (!this.state || this.state.ended || this.state.paused
       || this.state.activeSide !== "player" || this.state.phase !== "second-main") return false;
-    const player = this.getPlayer("player");
-    if (player.drawIn > 0 || player.pendingDraws > 0 || this.state.pendingDrawCard) return false;
+    if (this.state.pendingDrawCard) return false;
 
+    this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
     this.state.phase = "end";
     this.state.message = "Você encerrou o turno. O computador começará em instantes.";
     this.emit();
@@ -968,7 +983,7 @@ export class GameEngine {
     if (!this.state || this.state.ended || this.state.activeSide !== "computer" || this.state.phase !== "main") return;
     const computer = this.getPlayer("computer");
 
-    if (computer.sourceCooldownIn <= 0) {
+    if (!computer.energySourcePlayedThisTurn) {
       const energyCard = this.chooseComputerEnergy();
       if (energyCard) {
         this.playCardForSide("computer", energyCard);
@@ -1072,8 +1087,9 @@ export class GameEngine {
 
       this.state.phase = "blockers";
       this.state.selectedAttackerId = this.state.attackers[0];
-      this.state.message = `Turno do computador: redirecione suas criaturas para bloquear ou desviar dos avanços rivais.`;
+      this.state.message = "Clique em uma rival e depois em uma criatura sua para bloquear. O combate avança após 15 segundos sem ações.";
       this.emit();
+      this.resetBlockResolutionTimeout();
     }, COMPUTER_PAUSE);
   }
 
@@ -1149,20 +1165,6 @@ export class GameEngine {
       this.record(`${phenomenon.card.name} deixou de afetar o campo.`);
       return false;
     });
-    Object.values(this.state.players).forEach((player) => {
-      player.sourceCooldownIn = Math.max(0, player.sourceCooldownIn - frameDelta);
-      this.updateEnergy(player, frameDelta);
-      if (player.drawIn > 0 && !this.state.pendingDrawCard) {
-        player.drawIn = Math.max(0, player.drawIn - frameDelta);
-        if (player.drawIn === 0 && player.pendingDraws > 0) {
-          player.pendingDraws -= 1;
-          this.drawCardForPlayer(player);
-          if (player.pendingDraws > 0 && !this.state.pendingDrawCard && !this.state.ended) {
-            player.drawIn = DRAW_AFTER_PLAY_MS;
-          }
-        }
-      }
-    });
     if (this.state.ended) return;
 
     const creatures = Object.values(this.state.players)
@@ -1234,6 +1236,7 @@ export class GameEngine {
     const computerCreatures = [...this.getPlayer("computer").creatures];
     const collisionDistance = 42;
     const engaged = new Set();
+    const blockEntries = Object.entries(this.state.blocks || {});
 
     playerCreatures.forEach((playerCreature) => {
       if (this.state.ended) return;
@@ -1241,8 +1244,21 @@ export class GameEngine {
         if (engaged.has(playerCreature.uid) || engaged.has(computerCreature.uid)) continue;
         if (playerCreature.tapped && computerCreature.tapped) continue;
         if (playerCreature.engagedWithUid || computerCreature.engagedWithUid) continue;
-        if (!canEngage(playerCreature, computerCreature)
-          || !canEngage(computerCreature, playerCreature)) continue;
+        const assignedBlock = blockEntries.find(([attackerUid, blockerUid]) =>
+          (attackerUid === computerCreature.uid && blockerUid === playerCreature.uid)
+          || (attackerUid === playerCreature.uid && blockerUid === computerCreature.uid));
+        const orderedBlock = playerCreature.combatTargetUid === computerCreature.uid
+          || computerCreature.combatTargetUid === playerCreature.uid;
+        if (!assignedBlock && !orderedBlock
+          && (!canEngage(playerCreature, computerCreature)
+            || !canEngage(computerCreature, playerCreature))) continue;
+        if (assignedBlock || orderedBlock) {
+          const blocker = assignedBlock
+            ? (assignedBlock[1] === playerCreature.uid ? playerCreature : computerCreature)
+            : (playerCreature.combatTargetUid === computerCreature.uid ? playerCreature : computerCreature);
+          const attacker = blocker === playerCreature ? computerCreature : playerCreature;
+          if (!canEngage(blocker, attacker)) continue;
+        }
         if (Math.hypot(
           playerCreature.x - computerCreature.x,
           playerCreature.y - computerCreature.y

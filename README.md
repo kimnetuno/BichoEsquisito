@@ -39,14 +39,14 @@ npm ci
 
 ```text
 .
-├── index.html               # Tela inicial, HUD da partida, mão e histórico
+├── index.html               # Tela inicial, coleção de cartas e HUD da partida
 ├── servidor.js              # Servidor HTTP local para desenvolvimento
 ├── iniciar-jogo.bat         # Atalho de inicialização no Windows
 ├── package.json             # Dependências e scripts (start, test)
 ├── package-lock.json        # Versões exatas para instalação com npm ci
 ├── ROADMAP.md               # Plano de fases e critérios de entrega
 ├── css/
-│   └── style.css            # Estilos da interface e das cartas na mão
+│   └── style.css            # Estilos da interface, cartas na mão e coleção
 ├── imagens/                 # Ilustrações das cartas (.webp/.png)
 ├── js/
 │   ├── main.js              # Controlador da UI DOM e integração com o Phaser
@@ -64,28 +64,40 @@ npm ci
 ## Como adicionar novos bichos e cartas
 
 1. Salve a ilustração opcional em `imagens/` (preferencialmente `.webp`).
-2. Adicione o registro no array `RAW_CARD_DATA` em `js/cards.js`:
+2. Adicione uma carta ao catálogo em `js/cards.js` e identifique seus biomas. As cores
+   são referências visuais dos biomas; Pampa usa uma mistura das cinco cores:
    ```js
    {
-     id: "capivara",
-     name: "Capivara",
-     scientificName: "Hydrochoerus hydrochaeris",
+     id: "criatura-exemplo",
+     name: "Criatura-exemplo",
      group: "aves-mamiferos",
-     guide: "caipora",
-     visualScale: "Visível a olho nu",
-     biomes: ["pantanal", "cerrado"],
-     cost: { generic: 1, pantanal: 1 },
+     biomes: ["amazonia"],
+     cost: { generic: 1, amazonia: 1 },
      type: "Criatura",
      attack: 2,
      defense: 4,
      abilities: [{ trigger: "block", kind: "bonusDefense", value: 1 }],
-     description: "Calma nas águas: recebe +1 de defesa quando bloqueia.",
-     image: "imagens/capivara.webp",
-     emoji: "🦫"
+     description: "Exemplo: recebe +1 de defesa quando bloqueia.",
+     image: "",
+     emoji: "✦"
    }
    ```
-3. `normalizeCard` preenche automaticamente custos zerados e padrões opcionais, e `validateCardCatalog` verifica na carga do módulo se não há `id` duplicado, bioma inválido ou custo incompatível.
+3. `normalizeCard` preenche automaticamente custos zerados e padrões opcionais, e
+   `validateCardCatalog` verifica na carga do módulo se não há `id` duplicado, bioma
+   ou custo inválido.
 4. Execute `npm test` para confirmar que o catálogo e o baralho continuam válidos.
+
+O catálogo tem 200 cartas únicas. A referência cromática é branca para Mata Atlântica,
+azul para Pantanal, preta para Caatinga, vermelha para Cerrado, verde para Amazônia e
+multicor para Pampa. Ela é apenas visual; os custos de Energia continuam definidos por
+bioma, e Energia Natural continua sendo o custo genérico. A coleção pode ser explorada
+pela tela inicial, com busca por nome, espécie ou texto e filtros por tipo e bioma.
+O baralho inicial permanece com 41 cartas; ainda não há um construtor de baralhos para
+selecionar as cartas adicionais.
+
+A partida inclui feedback visual e sonoro para compra, invocação, dano, bloqueio,
+fenômenos e fim da batalha. O botão **Efeitos: completos** alterna o modo reduzido,
+desativa as animações extras e restaura a preferência no navegador.
 
 ## Fluxo de trabalho Git
 
