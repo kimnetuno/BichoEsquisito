@@ -24,16 +24,12 @@ export const BIOMES = {
 };
 
 export const BIOME_COLOR_THEMES = {
-  "mata-atlantica": { label: "Branca", color: "#eee3c5", background: "rgba(238, 227, 197, 0.1)" },
-  pantanal: { label: "Azul", color: "#75aee8", background: "rgba(117, 174, 232, 0.12)" },
-  caatinga: { label: "Preta", color: "#aaa6b5", background: "rgba(38, 35, 44, 0.72)" },
-  cerrado: { label: "Vermelha", color: "#e6815f", background: "rgba(230, 129, 95, 0.12)" },
-  amazonia: { label: "Verde", color: "#90b766", background: "rgba(144, 183, 102, 0.12)" },
-  pampa: {
-    label: "Multicor",
-    color: "#d7b96b",
-    background: "linear-gradient(100deg, rgba(238, 227, 197, 0.13), rgba(117, 174, 232, 0.13), rgba(170, 166, 181, 0.13), rgba(230, 129, 95, 0.13), rgba(144, 183, 102, 0.13))"
-  }
+  amazonia: { label: "Verde profundo", color: "#bfe3c8", background: "rgba(30, 86, 49, 0.55)", frame: "#1e5631", frameDark: "#0d2f1a" },
+  "mata-atlantica": { label: "Verde névoa", color: "#e6f2d8", background: "rgba(127, 174, 109, 0.45)", frame: "#7fae6d", frameDark: "#33512f" },
+  caatinga: { label: "Ocre de barro", color: "#ffe3b3", background: "rgba(201, 138, 61, 0.45)", frame: "#c98a3d", frameDark: "#7a4a1d" },
+  cerrado: { label: "Vermelho-terra", color: "#ffd9a8", background: "rgba(182, 80, 46, 0.45)", frame: "#b6502e", frameDark: "#5e2415" },
+  pantanal: { label: "Azul de água", color: "#cfeaff", background: "rgba(46, 111, 158, 0.5)", frame: "#2e6f9e", frameDark: "#143d5c" },
+  pampa: { label: "Dourado de campo", color: "#fff0c2", background: "rgba(215, 185, 107, 0.45)", frame: "#d7b96b", frameDark: "#8a6d2f" }
 };
 
 export const INVOKERS = {
@@ -50,7 +46,7 @@ export const ENERGY_KEYS = Object.keys(BIOMES);
 export const ENERGY_CARD_TYPE = "Energia";
 export const GENERIC_COST_KEY = "generic";
 export const GENERIC_COST_LABEL = "Energia Natural";
-export const MIN_DECK_SIZE = 41;
+export const MIN_DECK_SIZE = 40;
 const NEUTRAL_COST = Object.fromEntries([...ENERGY_KEYS, GENERIC_COST_KEY].map((key) => [key, 0]));
 const VALID_CARD_TYPES = new Set([
   "Criatura",
@@ -75,24 +71,24 @@ export function normalizeCard(rawCard) {
       : [],
     attack: rawCard.attack ?? null,
     defense: rawCard.defense ?? null,
-    image: rawCard.image || "",
+    image: globalThis.__CARD_ART__?.[rawCard.id] || rawCard.image || `imagens/cartas/${rawCard.id}.webp`,
     emoji: rawCard.emoji || "✦"
   };
 }
 
 const creatureDescriptions = {
   bonusAttack: (value) => `Investida: recebe +${value} de ataque quando ataca.`,
-  bonusDefense: (value) => `Vigilância: recebe +${value} de defesa quando bloqueia.`,
+  bonusDefense: (value) => `Olho aberto: recebe +${value} de defesa quando bloqueia.`,
   damage: (value) => `Golpe preciso: causa ${value} de dano adicional ao atingir uma rival.`,
-  firstStrike: () => "Iniciativa: causa dano antes da criatura rival no confronto.",
+  firstStrike: () => "Bote primeiro: ataca primeiro no combate. Se derrotar a rival, ela não revida.",
   flying: () => "Voa; só pode ser interceptada por criaturas com Voar ou Alcance.",
   reach: () => "Alcance: pode bloquear criaturas voadoras.",
   regeneration: () => "Regeneração: pode ser ativada para evitar dano letal.",
   shield: (value) => `Carapaça: entra em campo com ${value} de escudo.`,
   swarm: (value) => `Bando: recebe +${value} de ataque quando outra aliada ataca.`,
-  trample: () => "Atropelar: o dano excedente atravessa o bloqueador.",
+  trample: () => "Passa por cima: se derrotar quem a bloqueou, o dano que sobrar atinge o Equilíbrio rival. Exemplo: ataque 4 contra defesa 2, sobram 2 de dano no Equilíbrio.",
   venom: (value) => `Veneno: acrescenta ${value} de dano ao ferir uma rival.`,
-  wall: () => "Fixa no terreno, permanece imóvel e protege o campo."
+  wall: () => "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele."
 };
 
 function createCreature(spec) {
@@ -206,17 +202,17 @@ const creatures = [
   ["muriqui-do-norte", "Muriqui-do-norte", "Brachyteles hypoxanthus", ["mata-atlantica"], "aves-mamiferos", 3, 4, 1, 2, "swarm", 1, "🐒"],
   ["aracari-poca", "Araçari-poca", "Selenidera maculirostris", ["mata-atlantica"], "aves-mamiferos", 2, 3, 1, 1, "flying", 0, "🦜"],
 
-  ["anhanga-da-trilha", "Anhangá da Trilha", "", ["amazonia", "cerrado"], "folclore", 3, 4, 0, 2, "firstStrike", 0, "🦌"],
-  ["curupira-da-varzea", "Curupira da Várzea", "", ["amazonia", "pantanal"], "folclore", 3, 5, 0, 3, "regeneration", 0, "🔥"],
-  ["boitata-das-campinas", "Boitatá das Campinas", "", ["pampa", "cerrado"], "folclore", 4, 4, 0, 3, "trample", 0, "🐍"],
-  ["caipora-do-erval", "Caipora do Erval", "", ["pampa", "mata-atlantica"], "folclore", 3, 5, 0, 3, "bonusDefense", 1, "🦌"],
-  ["iara-do-remanso", "Iara do Remanso", "", ["amazonia", "pantanal"], "folclore", 3, 4, 0, 3, "reach", 0, "🧜"],
-  ["matinta-do-brejo", "Matinta do Brejo", "", ["amazonia", "mata-atlantica"], "folclore", 2, 4, 0, 2, "flying", 0, "🦉"],
-  ["minhocao-das-aguas", "Minhocão das Águas", "", ["pantanal", "amazonia"], "folclore", 5, 6, 0, 4, "trample", 0, "🐉"],
-  ["mae-da-mata", "Mãe da Mata", "", ["amazonia", "mata-atlantica"], "folclore", 2, 6, 0, 3, "shield", 2, "🌳"],
-  ["guardiao-da-pedra", "Guardião da Pedra", "", ["caatinga", "cerrado"], "outros-organismos", 2, 7, 0, 3, "wall", 0, "🪨"],
-  ["guardia-da-nascente", "Guardiã da Nascente", "", ["mata-atlantica", "pampa"], "outros-organismos", 2, 5, 0, 3, "regeneration", 0, "💧"],
-  ["espirito-do-taquaral", "Espírito do Taquaral", "", ["amazonia", "cerrado", "mata-atlantica"], "folclore", 3, 5, 0, 3, "swarm", 1, "🎋"]
+  ["gato-maracaja", "Gato-maracajá", "Leopardus wiedii", ["amazonia", "cerrado"], "aves-mamiferos", 3, 4, 0, 2, "firstStrike", 0, "🐈"],
+  ["tartaruga-da-amazonia", "Tartaruga-da-amazônia", "Podocnemis expansa", ["amazonia", "pantanal"], "anfibios-repteis", 3, 5, 0, 3, "regeneration", 0, "🐢"],
+  ["tatu-de-rabo-mole", "Tatu-de-rabo-mole", "Cabassous unicinctus", ["pampa", "cerrado"], "aves-mamiferos", 4, 4, 0, 3, "trample", 0, "🦔"],
+  ["ourico-cacheiro", "Ouriço-cacheiro", "Coendou spinosus", ["pampa", "mata-atlantica"], "aves-mamiferos", 3, 5, 0, 3, "bonusDefense", 1, "🦔"],
+  ["jacare-tinga", "Jacaré-tinga", "Caiman crocodilus", ["amazonia", "pantanal"], "anfibios-repteis", 3, 4, 0, 3, "reach", 0, "🐊"],
+  ["urutau", "Urutau", "Nyctibius griseus", ["amazonia", "mata-atlantica"], "aves-mamiferos", 2, 4, 0, 2, "flying", 0, "🦉"],
+  ["sucuri-amarela", "Sucuri-amarela", "Eunectes notaeus", ["pantanal"], "anfibios-repteis", 5, 6, 0, 4, "trample", 0, "🐍"],
+  ["samauma", "Samaúma", "Ceiba pentandra", ["amazonia", "mata-atlantica"], "outros-organismos", 2, 6, 0, 3, "shield", 2, "🌳"],
+  ["xique-xique", "Xique-xique", "Pilosocereus gounellei", ["caatinga", "cerrado"], "outros-organismos", 2, 7, 0, 3, "wall", 0, "🌵"],
+  ["samambaia-acu", "Samambaia-açu", "Cyathea delgadii", ["mata-atlantica", "pampa"], "outros-organismos", 2, 5, 0, 3, "regeneration", 0, "🌿"],
+  ["taquara", "Taquara", "Guadua angustifolia", ["amazonia", "cerrado", "mata-atlantica"], "outros-organismos", 3, 5, 0, 3, "swarm", 1, "🎋"]
 ].map(createCreature);
 
 function createWall([id, name, biomes, biomeCost, genericCost, defense, emoji]) {
@@ -224,7 +220,7 @@ function createWall([id, name, biomes, biomeCost, genericCost, defense, emoji]) 
     id, name, group: "outros-organismos", biomes,
     cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
     type: "Muralha", attack: 0, defense, abilities: [{ kind: "wall" }],
-    description: "Raízes firmes: permanece imóvel e protege o campo.",
+    description: "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele.",
     image: "", emoji
   };
 }
@@ -279,7 +275,8 @@ function createEffect([id, name, biomes, biomeCost, genericCost, target, kind, v
     ? `Efeito imediato: causa ${value} de dano a uma criatura rival.`
     : `Efeito imediato: concede ${value} de escudo a uma criatura aliada.`;
   return {
-    id, name, group: "folclore", biomes,
+    id, name, group: "outros-organismos", biomes,
+    scientificName: id === "casca-de-castanheira" ? "Bertholletia excelsa" : "",
     cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
     type: "Efeito", target, abilities: [{ kind, value }],
     description, image: "", emoji
@@ -287,7 +284,7 @@ function createEffect([id, name, biomes, biomeCost, genericCost, target, kind, v
 }
 
 const effects = [
-  ["brado-do-curupira", "Brado do Curupira", ["amazonia"], 1, 1, "ally", "shield", 2, "🔥"],
+  ["casca-de-castanheira", "Casca de Castanheira", ["amazonia"], 1, 1, "ally", "shield", 2, "🌰"],
   ["espelho-do-remanso", "Espelho do Remanso", ["pantanal"], 1, 1, "ally", "shield", 2, "🪞"],
   ["sopro-do-brejo", "Sopro do Brejo", ["mata-atlantica"], 1, 1, "enemy", "damage", 1, "🌫️"],
   ["mordida-da-sombra", "Mordida da Sombra", ["amazonia"], 1, 1, "enemy", "damage", 2, "🌑"],
@@ -309,7 +306,7 @@ const effects = [
 
 function createPhenomenon([id, name, biomes, biomeCost, genericCost, durationMs, emoji]) {
   return {
-    id, name, group: "folclore", biomes,
+    id, name, group: "outros-organismos", biomes,
     cost: { ...(biomeCost ? { [biomes[0]]: biomeCost } : {}), generic: genericCost },
     type: "Fenômeno", durationMs, abilities: [{ kind: "slowEnemy", value: 0.5 }],
     description: `Fenômeno persistente: criaturas rivais avançam com metade da velocidade por ${Math.ceil(durationMs / 1000)} segundos.`,
@@ -329,22 +326,104 @@ const phenomena = [
   ["calor-de-meio-dia", "Calor de Meio-dia", ["caatinga"], 1, 2, 9000, "☀️"]
 ].map(createPhenomenon);
 
-const energySources = [
-  ["olho-dagua-do-norte", "Olho-d'Água do Norte", "amazonia", "💧"],
-  ["igarape-de-luz", "Igarapé de Luz", "amazonia", "✨"],
-  ["varzea-verde", "Várzea Verde", "amazonia", "🌿"],
-  ["nascente-da-serra-do-mar", "Nascente da Serra do Mar", "mata-atlantica", "🌊"],
-  ["riacho-de-pedra", "Riacho de Pedra", "mata-atlantica", "🪨"],
-  ["fonte-do-juazeiro", "Fonte do Juazeiro", "caatinga", "🌵"],
-  ["cacimba-das-estrelas", "Cacimba das Estrelas", "caatinga", "⭐"],
-  ["vereda-do-buriti", "Vereda do Buriti", "cerrado", "🌴"],
-  ["campo-de-nascentes", "Campo de Nascentes", "pampa", "🌱"]
-].map(([id, name, produces, emoji]) => ({
-  id, name, group: "outros-organismos", biomes: [produces],
-  cost: {}, type: "Energia", produces, abilities: [],
-  description: `Fonte de Energia: produz Energia de ${BIOMES[produces].label}.`,
-  image: "", emoji
-}));
+
+// Cartas novas da revisão de 16/12/2026: bichos, plantas e fenômenos brasileiros.
+// Entidades do folclore são invocadores usados pelos jogadores, não cartas.
+const newCards = [
+  {
+    id: "besouro-bombardeiro", name: "Besouro-bombardeiro", scientificName: "Brachinus sp.",
+    group: "invertebrados", biomes: ["cerrado"], cost: { cerrado: 1, generic: 1 },
+    type: "Criatura", attack: 2, defense: 2,
+    abilities: [{ kind: "haste" }, { kind: "firstStrike" }],
+    description: "Sai correndo: pode atacar no turno em que entra em campo. Bote primeiro: ataca primeiro no combate; se derrotar a rival, ela não revida.",
+    image: "", emoji: "🪲"
+  },
+  {
+    id: "ra-ponta-de-flecha", name: "Rã-ponta-de-flecha", scientificName: "Dendrobates tinctorius",
+    group: "anfibios-repteis", biomes: ["amazonia"], cost: { amazonia: 1, generic: 1 },
+    type: "Criatura", attack: 1, defense: 2,
+    abilities: [{ kind: "deathtouch" }],
+    description: "Veneno certeiro: qualquer quantidade de dano que a Rã-ponta-de-flecha cause a uma criatura rival é suficiente para derrotá-la.",
+    image: "", emoji: "🐸"
+  },
+  {
+    id: "ipe-amarelo", name: "Ipê-amarelo", scientificName: "Handroanthus albus",
+    group: "outros-organismos", biomes: ["cerrado"], cost: { cerrado: 1, generic: 1 },
+    type: "Criatura", attack: 1, defense: 4,
+    abilities: [{ kind: "lifelink" }],
+    description: "Cura da mata: sempre que o Ipê-amarelo causar dano, você recupera essa mesma quantidade de Equilíbrio.",
+    image: "", emoji: "🌼"
+  },
+  {
+    id: "jacare-acu", name: "Jacaré-açu", scientificName: "Melanosuchus niger",
+    group: "anfibios-repteis", biomes: ["amazonia"], cost: { amazonia: 2, generic: 2 },
+    type: "Criatura", attack: 5, defense: 5,
+    abilities: [{ kind: "menace" }],
+    description: "Medo do bicho: só pode ser bloqueado por duas ou mais criaturas ao mesmo tempo.",
+    image: "", emoji: "🐊"
+  },
+  {
+    id: "cavalo-pantaneiro", name: "Cavalo-pantaneiro", scientificName: "",
+    group: "aves-mamiferos", biomes: ["pantanal"], cost: { pantanal: 1, generic: 2 },
+    type: "Criatura", attack: 3, defense: 3,
+    abilities: [{ kind: "haste" }, { kind: "trample" }],
+    description: "Sai correndo: pode atacar no turno em que entra em campo. Passa por cima: se derrotar quem o bloqueou, o dano que sobrar atinge o Equilíbrio rival.",
+    image: "", emoji: "🐴"
+  },
+  {
+    id: "gaviao-real", name: "Gavião-real", scientificName: "Harpia harpyja",
+    group: "aves-mamiferos", biomes: ["amazonia"], cost: { amazonia: 1, generic: 2 },
+    type: "Criatura", attack: 3, defense: 3,
+    abilities: [{ kind: "flying" }, { kind: "vigilance" }],
+    description: "Voar. Olho aberto: atacar não deixa o Gavião-real exposto; ele continua podendo bloquear normalmente.",
+    image: "", emoji: "🦅"
+  },
+  {
+    id: "bicho-pau", name: "Bicho-pau", scientificName: "Phibalosoma phyllinum",
+    group: "invertebrados", biomes: ["mata-atlantica"], cost: { "mata-atlantica": 1, generic: 1 },
+    type: "Criatura", attack: 1, defense: 3,
+    abilities: [{ kind: "hexproof" }],
+    description: "Camuflagem: o Bicho-pau não pode ser alvo de Efeitos nem de Acessórios do rival.",
+    image: "", emoji: "🌿"
+  },
+  {
+    id: "mare-do-rio-paraguai", name: "Maré do Rio Paraguai", scientificName: "",
+    group: "outros-organismos", biomes: ["pantanal"], cost: { pantanal: 1, generic: 1 },
+    type: "Efeito", target: "enemy", abilities: [{ kind: "bounce" }],
+    description: "Efeito imediato: devolve uma criatura rival para a mão do dono dela.",
+    image: "", emoji: "🌊"
+  },
+  {
+    id: "canto-da-cigarra", name: "Canto da Cigarra", scientificName: "",
+    group: "outros-organismos", biomes: ["cerrado"], cost: { cerrado: 1, generic: 1 },
+    type: "Efeito", target: "enemy", abilities: [{ kind: "stun", value: 1 }],
+    description: "Efeito imediato: atordoa uma criatura rival; ela fica sem agir até o fim do próximo turno do dono dela.",
+    image: "", emoji: "🦗"
+  },
+  {
+    id: "chuva-de-sementes", name: "Chuva de Sementes", scientificName: "",
+    group: "outros-organismos", biomes: ["mata-atlantica"],
+    cost: { "mata-atlantica": 1, generic: 2 },
+    type: "Fenômeno", durationMs: 0, abilities: [{ kind: "draw", value: 2 }],
+    description: "Fenômeno: compre 2 cartas.",
+    image: "", emoji: "🌱"
+  },
+  {
+    id: "raizes-que-escutam", name: "Raízes que Escutam", scientificName: "",
+    group: "outros-organismos", biomes: ["amazonia"], cost: { amazonia: 1 },
+    type: "Efeito", abilities: [{ kind: "scry", value: 3 }],
+    description: "Efeito imediato: olhe as 3 cartas do topo do seu baralho, coloque-as de volta na ordem que quiser e compre 1 carta.",
+    image: "", emoji: "🌳"
+  },
+  {
+    id: "despertar-da-muralha", name: "Despertar da Muralha", scientificName: "",
+    group: "outros-organismos", biomes: [...ENERGY_KEYS], cost: { generic: 1 },
+    type: "Efeito", target: "ally", targetKind: "wall",
+    abilities: [{ kind: "awakenWall" }],
+    description: "Encantamento: uma Muralha aliada pode atacar o invocador rival e atingir o Equilíbrio dele.",
+    image: "", emoji: "✨"
+  }
+];
 
 const ADDITIONAL_CARD_DATA = [
   ...creatures,
@@ -352,7 +431,7 @@ const ADDITIONAL_CARD_DATA = [
   ...accessories,
   ...effects,
   ...phenomena,
-  ...energySources
+  ...newCards
 ];
 
 const RAW_CARD_DATA = [
@@ -368,7 +447,7 @@ const RAW_CARD_DATA = [
     defense: 4,
     abilities: [{ trigger: "attack", kind: "bonusAttack", value: 1 }],
     description: "Chifre colossal: recebe +1 de ataque quando ataca.",
-    image: "imagens/besouro-hercules.webp",
+    image: "imagens/cartas/besouro-hercules.webp",
     emoji: "🪲"
   },
   {
@@ -516,7 +595,7 @@ const RAW_CARD_DATA = [
   {
     id: "manto-da-floresta",
     name: "Manto da Floresta",
-    group: "folclore",
+    group: "outros-organismos",
     biomes: ["amazonia"],
     cost: { ...NEUTRAL_COST, generic: 2 },
     type: "Efeito",
@@ -538,55 +617,10 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia da Amazônia.",
     produces: "amazonia",
     image: "",
     emoji: "☀️"
-  },
-  {
-    id: "formigueiro-da-mata",
-    name: "Formigueiro da Mata",
-    group: "invertebrados",
-    biomes: ["amazonia"],
-    cost: { ...NEUTRAL_COST },
-    type: ENERGY_CARD_TYPE,
-    attack: null,
-    defense: null,
-    abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
-    produces: "amazonia",
-    image: "",
-    emoji: "🐜"
-  },
-  {
-    id: "trilha-dourada",
-    name: "Trilha Dourada",
-    group: "aves-mamiferos",
-    biomes: ["amazonia"],
-    cost: { ...NEUTRAL_COST },
-    type: ENERGY_CARD_TYPE,
-    attack: null,
-    defense: null,
-    abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
-    produces: "amazonia",
-    image: "",
-    emoji: "🐾"
-  },
-  {
-    id: "teia-entre-raizes",
-    name: "Teia entre Raízes",
-    group: "invertebrados",
-    biomes: ["amazonia"],
-    cost: { ...NEUTRAL_COST },
-    type: ENERGY_CARD_TYPE,
-    attack: null,
-    defense: null,
-    abilities: [],
-    description: "Adiciona Energia da Amazônia e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
-    produces: "amazonia",
-    image: "",
-    emoji: "🕸️"
   },
   {
     id: "vereda-do-cerrado",
@@ -597,7 +631,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Cerrado e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia do Cerrado.",
     produces: "cerrado",
     image: "",
     emoji: "🌾"
@@ -643,7 +677,7 @@ const RAW_CARD_DATA = [
     attack: 4,
     defense: 4,
     abilities: [{ kind: "trample" }],
-    description: "Atropelar: o dano excedente ao derrotar um bloqueador atinge o Equilíbrio rival.",
+    description: "Passa por cima: se derrotar quem a bloqueou, o dano que sobrar atinge o Equilíbrio rival. Exemplo: ataque 4 contra defesa 2, sobram 2 de dano no Equilíbrio.",
     image: "",
     emoji: "🐗"
   },
@@ -673,7 +707,7 @@ const RAW_CARD_DATA = [
     attack: 3,
     defense: 2,
     abilities: [{ kind: "firstStrike" }],
-    description: "Iniciativa: causa dano antes no confronto; se derrotar a rival, evita o contra-ataque.",
+    description: "Bote primeiro: ataca primeiro no combate. Se derrotar a rival, ela não revida.",
     image: "",
     emoji: "🐍"
   },
@@ -687,7 +721,7 @@ const RAW_CARD_DATA = [
     attack: 0,
     defense: 6,
     abilities: [{ kind: "wall" }],
-    description: "Muralha: permanece imóvel no campo e serve como bloqueadora resistente.",
+    description: "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele.",
     image: "",
     emoji: "🎋"
   },
@@ -700,7 +734,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Mata Atlântica e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia da Mata Atlântica.",
     produces: "mata-atlantica",
     image: "",
     emoji: "💧"
@@ -729,7 +763,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia da Caatinga e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia da Caatinga.",
     produces: "caatinga",
     image: "",
     emoji: "🌵"
@@ -758,7 +792,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pantanal e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia do Pantanal.",
     produces: "pantanal",
     image: "",
     emoji: "🪷"
@@ -802,7 +836,7 @@ const RAW_CARD_DATA = [
     attack: null,
     defense: null,
     abilities: [],
-    description: "Adiciona Energia do Pampa e aumenta sua capacidade; a Energia gasta só é renovada no início do seu próximo turno.",
+    description: "Acrescenta 1 de Energia do Pampa.",
     produces: "pampa",
     image: "",
     emoji: "🌿"
@@ -818,7 +852,7 @@ const RAW_CARD_DATA = [
     attack: 2,
     defense: 2,
     abilities: [{ kind: "flying" }, { kind: "firstStrike" }],
-    description: "Voar e Iniciativa: ataca pelos ares e golpeia antes no confronto.",
+    description: "Voar e Bote primeiro: voa e ataca primeiro no combate. Se derrotar a rival, ela não revida.",
     image: "",
     emoji: "🐦"
   },
@@ -875,7 +909,7 @@ const RAW_CARD_DATA = [
   },
   {
     id: "cogumelo-fantasma",
-    name: "Cogumelo-fantasma",
+    name: "Cogumelo véu-de-noiva",
     scientificName: "Dictyophora indusiata",
     group: "outros-organismos",
     guide: "fulozinha",
@@ -903,7 +937,7 @@ const RAW_CARD_DATA = [
     attack: 3,
     defense: 2,
     abilities: [{ kind: "firstStrike" }],
-    description: "Ataque veloz: causa dano antes no confronto.",
+    description: "Bote primeiro: ataca primeiro no combate. Se derrotar a rival, ela não revida.",
     image: "",
     emoji: "🐛"
   },
@@ -972,7 +1006,7 @@ const RAW_CARD_DATA = [
     attack: 2,
     defense: 1,
     abilities: [{ kind: "firstStrike" }],
-    description: "Truque veloz: golpeia antes e surpreende bloqueadores.",
+    description: "Bote primeiro: ataca primeiro no combate. Se derrotar a rival, ela não revida.",
     image: "",
     emoji: "🪲"
   },
@@ -1012,7 +1046,7 @@ const RAW_CARD_DATA = [
   },
   {
     id: "mandacaru-fantasma",
-    name: "Mandacaru-fantasma",
+    name: "Mandacaru",
     scientificName: "Cereus jamacaru",
     group: "outros-organismos",
     guide: "fulozinha",
@@ -1023,7 +1057,7 @@ const RAW_CARD_DATA = [
     attack: 1,
     defense: 6,
     abilities: [{ kind: "wall" }],
-    description: "Espinhos encantados: muralha resistente que permanece no campo.",
+    description: "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele.",
     image: "",
     emoji: "🌵"
   },
@@ -1079,8 +1113,8 @@ const RAW_CARD_DATA = [
     emoji: "🐺"
   },
   {
-    id: "planta-carnivora-saci",
-    name: "Dioneia-encantada",
+    id: "drosera",
+    name: "Drosera",
     scientificName: "Drosera burmannii",
     group: "outros-organismos",
     guide: "fulozinha",
@@ -1148,7 +1182,7 @@ const RAW_CARD_DATA = [
   },
   {
     id: "nenufar-fantasma",
-    name: "Ninfeia-fantasma",
+    name: "Vitória-régia",
     scientificName: "Victoria amazonica",
     group: "outros-organismos",
     guide: "fulozinha",
@@ -1159,7 +1193,7 @@ const RAW_CARD_DATA = [
     attack: 0,
     defense: 5,
     abilities: [{ kind: "wall" }],
-    description: "Prancha encantada: muralha que cobre rios e baías.",
+    description: "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele.",
     image: "",
     emoji: "🪷"
   },
@@ -1210,7 +1244,7 @@ const RAW_CARD_DATA = [
     attack: 2,
     defense: 1,
     abilities: [{ kind: "flying" }, { kind: "firstStrike" }],
-    description: "Pontos ocultos: voa e causa dano antes no confronto.",
+    description: "Voar e Bote primeiro: voa e ataca primeiro no combate. Se derrotar a rival, ela não revida.",
     image: "",
     emoji: "🐞"
   },
@@ -1227,7 +1261,7 @@ const RAW_CARD_DATA = [
     attack: 1,
     defense: 5,
     abilities: [{ kind: "wall" }],
-    description: "Muralha botânica: permanece imóvel protegendo o campo.",
+    description: "Muralha: pode se mover e bloquear, mas não pode atacar o invocador rival nem atingir o Equilíbrio dele.",
     image: "",
     emoji: "🌾"
   }
@@ -1348,15 +1382,9 @@ export const STARTER_DECK = [
   "cipo-de-travessia",
   "rajada-de-poeira",
   "neblina-do-cerrado",
-  ...[
-    "clareira-da-amazonia",
-    "clareira-da-amazonia",
-    "clareira-da-amazonia",
-    "clareira-da-amazonia"
-  ],
-  ...["formigueiro-da-mata", "trilha-dourada", "teia-entre-raizes"]
-    .flatMap((id) => [id, id, id]),
-  ...["vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado", "vereda-do-cerrado"]
+  // Uma única carta de Energia por bioma, repetida em cópias como terreno básico.
+  ...Array(13).fill("clareira-da-amazonia"),
+  ...Array(4).fill("vereda-do-cerrado")
 ];
 
 validateCardCatalog(CARD_DATA, STARTER_DECK);
