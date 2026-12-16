@@ -8,8 +8,18 @@ import {
   filterCardCatalog,
   GENERIC_COST_KEY,
   GENERIC_COST_LABEL,
-  FOLKLORE_GUIDES
+  FOLKLORE_GUIDES,
+  INVOKERS,
+  CARDS_BY_ID
 } from "./cards.js";
+import {
+  DUEL_DECK_SIZE,
+  MAX_COPIES_PER_CARD,
+  PRESET_DECKS,
+  countDeckCards,
+  presetDeckForInvoker,
+  validateDeck
+} from "./deck.js";
 import { BattleScene } from "./battleScene.js";
 
 const startScreen = document.querySelector("#start-screen");
@@ -32,6 +42,9 @@ let lastHandKey = "";
 let lastHistoryKey = "";
 let audioContext = null;
 let lastEndedKey = "";
+let collectionCards = [];
+let collectionCardIndex = -1;
+let collectionCardInvoker = null;
 
 function playFeedbackTone(kind) {
   if (document.body.classList.contains("reduce-effects")) return;
@@ -77,9 +90,20 @@ function cardAbilities(card) {
       if (ability.kind === "reach") return "Alcance";
       if (ability.kind === "wall") return "Muralha";
       if (ability.kind === "regeneration") return "Regeneração";
-      if (ability.kind === "trample") return "Atropelar";
-      if (ability.kind === "initiative") return "Iniciativa";
-      if (ability.kind === "poison") return "Veneno";
+      if (ability.kind === "trample") return "Passa por cima";
+      if (ability.kind === "firstStrike") return "Bote primeiro";
+      if (ability.kind === "haste") return "Sai correndo";
+      if (ability.kind === "deathtouch") return "Veneno certeiro";
+      if (ability.kind === "lifelink") return "Cura da mata";
+      if (ability.kind === "menace") return "Medo do bicho";
+      if (ability.kind === "vigilance") return "Olho aberto";
+      if (ability.kind === "hexproof") return "Camuflagem";
+      if (ability.kind === "bounce") return "Devolve à mão";
+      if (ability.kind === "stun") return "Atordoa";
+      if (ability.kind === "draw") return `Compra ${ability.value} cartas`;
+      if (ability.kind === "scry") return `Olha ${ability.value} do topo e compra 1`;
+      if (ability.kind === "awakenWall") return "Desperta Muralha";
+      if (ability.kind === "venom") return "Veneno";
       if (ability.kind === "swarm") return `Enxame ${ability.value || 1}`;
       if (ability.kind === "bonusAttack") return `+${ability.value} ataque`;
       if (ability.kind === "bonusDefense") return `+${ability.value} defesa`;
@@ -90,8 +114,32 @@ function cardAbilities(card) {
   return abilities.length ? abilities.join(" · ") : "Sem habilidades especiais";
 }
 
+
+// Moldura por bioma: um bioma usa a cor dele; vários biomas trançam as cores.
+function applyBiomeFrame(element, card) {
+  const biomes = (card.biomes || []).filter((key) => BIOME_COLOR_THEMES[key]);
+  if (!biomes.length) return;
+  element.classList.add("biome-frame");
+  if (biomes.length === 1) {
+    element.classList.add(`biome-${biomes[0]}`);
+    element.style.setProperty("--frame", BIOME_COLOR_THEMES[biomes[0]].frame);
+    element.style.setProperty("--frame-dark", BIOME_COLOR_THEMES[biomes[0]].frameDark);
+  } else {
+    element.classList.add("biome-trancado");
+    const stops = biomes.map((key, index) => {
+      const start = Math.round((index / biomes.length) * 100);
+      const end = Math.round(((index + 1) / biomes.length) * 100);
+      return `${BIOME_COLOR_THEMES[key].frame} ${start}% ${end}%`;
+    });
+    element.style.setProperty("--frame-tranca", `repeating-linear-gradient(45deg, ${stops.join(", ")})`);
+    element.style.setProperty("--frame", BIOME_COLOR_THEMES[biomes[0]].frame);
+    element.style.setProperty("--frame-dark", BIOME_COLOR_THEMES[biomes[0]].frameDark);
+  }
+}
+
 function createFieldCardView(card, { isAccessory = false, creature = null } = {}) {
   const article = createElement("article", `field-card-view${isAccessory ? " field-card-accessory" : ""}`);
+  applyBiomeFrame(article, card);
 
   const art = createElement("div", "field-card-art");
   if (card.image) {
@@ -117,8 +165,19 @@ function createFieldCardView(card, { isAccessory = false, creature = null } = {}
   details.append(
     createElement("p", "field-card-description", card.description),
     createElement("p", "field-card-abilities", cardAbilities(card)),
-    createElement("p", "field-card-cost", cardCost(card))
+    createElement("p", "field-card-cost", `Custo: ${cardCost(card)}`)
   );
+  if (Number.isFinite(card.attack) && Number.isFinite(card.defense)) {
+    details.append(createElement(
+      "p",
+      "field-card-stats",
+      `${card.attack} ataque · ${card.defense} defesa`
+    ));
+  }
+  if (card.guide && FOLKLORE_GUIDES[card.guide]) {
+    const guide = FOLKLORE_GUIDES[card.guide];
+    details.append(createElement("p", "field-card-guide", `Guia: ${guide.name} — ${guide.theme}`));
+  }
   if (creature) {
     const shield = creature.shield > 0 ? ` · Escudo ${creature.shield}` : "";
     details.append(createElement(
@@ -142,11 +201,38 @@ function openFieldCardDialog(creature) {
   (creature.accessories || []).forEach((accessory) => {
     content.append(createFieldCardView(accessory, { isAccessory: true }));
   });
+  const navigation = document.querySelector("#collection-card-navigation");
+  if (navigation) navigation.hidden = true;
+  collectionCardIndex = -1;
+  showCardDialog();
+}
+
+function showCardDialog() {
+  const dialog = document.querySelector("#field-card-dialog");
+  if (!dialog) return;
   if (typeof dialog.showModal === "function") {
     if (!dialog.open) dialog.showModal();
   } else {
     dialog.setAttribute("open", "");
   }
+  document.querySelector("#close-field-card")?.focus();
+}
+
+function openCollectionCard(index, invoker = null) {
+  if (!collectionCards.length) return;
+  collectionCardIndex = (index + collectionCards.length) % collectionCards.length;
+  if (invoker) collectionCardInvoker = invoker;
+  const card = collectionCards[collectionCardIndex];
+  const content = document.querySelector("#field-card-content");
+  const navigation = document.querySelector("#collection-card-navigation");
+  const position = document.querySelector("#collection-card-position");
+  if (!content) return;
+  content.replaceChildren(createFieldCardView(card));
+  if (navigation) navigation.hidden = collectionCards.length < 2;
+  if (position) {
+    position.textContent = `${collectionCardIndex + 1} de ${collectionCards.length} · ${card.name}`;
+  }
+  showCardDialog();
 }
 
 function createElement(tag, className, text) {
@@ -159,11 +245,11 @@ function createElement(tag, className, text) {
 function cardCost(card) {
   const costs = ENERGY_KEYS
     .filter((group) => card.cost[group] > 0)
-    .map((biome) => `${card.cost[biome]} Energia ${BIOMES[biome].label}`);
+    .map((biome) => `${"🌰".repeat(Math.min(card.cost[biome], 5))} ${card.cost[biome]} semente${card.cost[biome] > 1 ? "s" : ""} de ${BIOMES[biome].label}`);
   if (card.cost[GENERIC_COST_KEY] > 0) {
-    costs.push(`${card.cost[GENERIC_COST_KEY]} ${GENERIC_COST_LABEL} (genérica)`);
+    costs.push(`${"🌱".repeat(Math.min(card.cost[GENERIC_COST_KEY], 5))} ${card.cost[GENERIC_COST_KEY]} semente${card.cost[GENERIC_COST_KEY] > 1 ? "s" : ""} natural${card.cost[GENERIC_COST_KEY] > 1 ? "is" : ""}`);
   }
-  return costs.length ? costs.join(" + ") : "Sem custo de Energia";
+  return costs.length ? costs.join(" + ") : "Sem custo de sementes";
 }
 
 function cardType(card) {
@@ -196,8 +282,14 @@ function createBiomeBadges(biomes, groupClass, badgeClass) {
   return group;
 }
 
-function renderCollectionCard(card) {
+function renderCollectionCard(card, index) {
   const article = createElement("article", "collection-card");
+  article.tabIndex = 0;
+  article.dataset.collectionIndex = String(index);
+  article.setAttribute("role", "button");
+  article.setAttribute("aria-label", `Ampliar carta ${card.name}`);
+  article.title = `Ampliar ${card.name}`;
+  applyBiomeFrame(article, card);
   const heading = createElement("header", "collection-card-heading");
   const name = createElement("h3", "collection-card-name", card.name);
   heading.append(name);
@@ -208,6 +300,7 @@ function renderCollectionCard(card) {
     image.src = card.image;
     image.alt = "";
     image.loading = "lazy";
+    image.decoding = "async";
     image.addEventListener("error", () => {
       art.textContent = card.emoji || "✦";
     }, { once: true });
@@ -232,6 +325,7 @@ function renderCollectionCard(card) {
     const guide = FOLKLORE_GUIDES[card.guide];
     article.append(createElement("p", "collection-card-guide", `Guia: ${guide.name} — ${guide.theme}`));
   }
+  article.append(createElement("p", "collection-card-open-hint", "Clique para ampliar"));
   return article;
 }
 
@@ -247,14 +341,17 @@ function renderCollection() {
       || left.name.localeCompare(right.name, "pt-BR")
     ));
 
+  collectionCards = cards;
   collectionGrid.replaceChildren();
-  collectionResults.textContent = `Exibindo ${cards.length} de ${CARD_DATA.length} cartas`;
+  collectionResults.textContent = cards.length === 1
+    ? `Exibindo 1 de ${CARD_DATA.length} cartas`
+    : `Exibindo ${cards.length} de ${CARD_DATA.length} cartas`;
   if (cards.length === 0) {
     collectionGrid.append(createElement("p", "collection-empty", "Nenhuma carta encontrada. Ajuste ou limpe os filtros."));
     return;
   }
   const fragment = document.createDocumentFragment();
-  cards.forEach((card) => fragment.append(renderCollectionCard(card)));
+  cards.forEach((card, index) => fragment.append(renderCollectionCard(card, index)));
   collectionGrid.append(fragment);
 }
 
@@ -304,6 +401,7 @@ function renderHand(player, state) {
       `action-card ${cardClass}${state.pendingTargetCardId === card.uid ? " selected" : ""}${choosingDiscard ? " discard-option" : ""}`
     );
     button.type = "button";
+    applyBiomeFrame(button, card);
     button.dataset.cardUid = card.uid;
     button.disabled = choosingDiscard
       ? state.paused || state.ended
@@ -456,6 +554,7 @@ function renderCreatureActions(state) {
       selected.regenerationReady ? "Regeneração preparada" : "Ativar regeneração"
     );
     button.type = "button";
+    applyBiomeFrame(button, selected);
     button.dataset.action = "activate-regeneration";
     button.dataset.creatureUid = selected.uid;
     button.disabled = selected.regenerationReady;
@@ -531,6 +630,7 @@ function render(state) {
   renderHelp(state);
   renderCreatureActions(state);
 
+  document.querySelector("#swap-opening-hand").hidden = !state.mulliganAvailable;
   pauseButton.textContent = state.paused ? "Retomar partida" : "Pausar";
   pauseButton.disabled = state.ended;
 
@@ -564,19 +664,26 @@ function createBattleScene() {
   });
 }
 
-function startGame() {
+let lastGameOptions = null;
+
+function startGame(options = null) {
   lastHandKey = "";
   lastHistoryKey = "";
   startScreen.hidden = true;
   collectionScreen.hidden = true;
+  document.querySelector("#duel-screen").hidden = true;
+  document.querySelector("#deck-builder-screen").hidden = true;
   gameScreen.hidden = false;
-  const playerInvoker = document.querySelector("#player-invoker")?.value || null;
-  engine.startGame({ playerInvoker });
+  const gameOptions = options || {
+    playerInvoker: document.querySelector("#player-invoker")?.value || null
+  };
+  lastGameOptions = gameOptions;
+  engine.startGame(gameOptions);
   createBattleScene();
 }
 
-document.querySelector("#start-game").addEventListener("click", startGame);
-document.querySelector("#new-game").addEventListener("click", startGame);
+document.querySelector("#start-game").addEventListener("click", () => startGame());
+document.querySelector("#new-game").addEventListener("click", () => startGame(lastGameOptions));
 document.querySelector("#open-collection").addEventListener("click", () => {
   startScreen.hidden = true;
   gameScreen.hidden = true;
@@ -587,6 +694,7 @@ document.querySelector("#open-collection").addEventListener("click", () => {
 document.querySelector("#back-to-start").addEventListener("click", () => {
   collectionScreen.hidden = true;
   startScreen.hidden = false;
+  document.querySelector("#open-collection")?.focus();
 });
 collectionSearch.addEventListener("input", renderCollection);
 [
@@ -602,6 +710,43 @@ document.querySelector("#clear-collection-filters").addEventListener("click", ()
   renderCollection();
   collectionSearch.focus();
 });
+collectionGrid.addEventListener("click", (event) => {
+  const cardElement = event.target.closest("[data-collection-index]");
+  if (!cardElement) return;
+  openCollectionCard(Number(cardElement.dataset.collectionIndex), cardElement);
+});
+collectionGrid.addEventListener("keydown", (event) => {
+  const cardElement = event.target.closest("[data-collection-index]");
+  if (!cardElement) return;
+  const index = Number(cardElement.dataset.collectionIndex);
+  const cards = [...collectionGrid.querySelectorAll("[data-collection-index]")];
+  const columns = Math.max(
+    1,
+    getComputedStyle(collectionGrid).gridTemplateColumns.split(" ").filter(Boolean).length
+  );
+  const moves = {
+    ArrowRight: index + 1,
+    ArrowLeft: index - 1,
+    ArrowDown: index + columns,
+    ArrowUp: index - columns,
+    Home: 0,
+    End: cards.length - 1
+  };
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openCollectionCard(index, cardElement);
+  } else if (event.key in moves) {
+    event.preventDefault();
+    cards[Math.min(cards.length - 1, Math.max(0, moves[event.key]))]?.focus();
+  }
+});
+document.querySelector("#previous-collection-card")?.addEventListener("click", () => {
+  openCollectionCard(collectionCardIndex - 1);
+});
+document.querySelector("#next-collection-card")?.addEventListener("click", () => {
+  openCollectionCard(collectionCardIndex + 1);
+});
+
 pauseButton.addEventListener("click", () => engine.togglePause());
 
 const effectsButton = document.querySelector("#toggle-effects");
@@ -632,6 +777,23 @@ document.querySelector("#close-field-card").addEventListener("click", () => fiel
 fieldCardDialog.addEventListener("click", (event) => {
   if (event.target === fieldCardDialog) fieldCardDialog.close();
 });
+fieldCardDialog.addEventListener("keydown", (event) => {
+  if (collectionCardIndex < 0 || collectionCards.length < 2) return;
+  if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    openCollectionCard(collectionCardIndex - 1);
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    openCollectionCard(collectionCardIndex + 1);
+  }
+});
+fieldCardDialog.addEventListener("close", () => {
+  if (collectionCardIndex >= 0 && collectionCardInvoker?.isConnected) {
+    collectionCardInvoker.focus();
+  }
+  collectionCardIndex = -1;
+  collectionCardInvoker = null;
+});
 
 handElement.addEventListener("click", (event) => {
   const card = event.target.closest("[data-card-uid]");
@@ -649,6 +811,313 @@ creatureActions.addEventListener("click", (event) => {
     const creatureUid = event.target.closest("[data-creature-uid]")?.dataset.creatureUid;
     if (creatureUid) engine.activateRegeneration(creatureUid);
   }
+});
+
+// ---------- Modo Duelo e montador de baralho ----------
+const duelScreen = document.querySelector("#duel-screen");
+const builderScreen = document.querySelector("#deck-builder-screen");
+const SAVED_DECKS_KEY = "bicho-esquisito-baralhos";
+let builderDeckIds = [];
+
+function loadSavedDecks() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SAVED_DECKS_KEY) || "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((deck) => deck && deck.name && Array.isArray(deck.cards))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeSavedDecks(decks) {
+  try {
+    window.localStorage.setItem(SAVED_DECKS_KEY, JSON.stringify(decks));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function allDecks() {
+  return [
+    ...PRESET_DECKS,
+    ...loadSavedDecks().map((deck, index) => ({
+      id: `salvo-${index}`,
+      name: `${deck.name} (meu baralho)`,
+      cards: deck.cards,
+      preset: false
+    }))
+  ];
+}
+
+function fillInvokerSelect(select, selected) {
+  select.replaceChildren();
+  Object.entries(INVOKERS).forEach(([id, invoker]) => {
+    const option = createElement(
+      "option",
+      "",
+      `${invoker.emoji} ${invoker.name} — ${BIOMES[invoker.biome].label}`
+    );
+    option.value = id;
+    select.append(option);
+  });
+  select.value = selected;
+}
+
+function fillDeckSelect(select, selectedId) {
+  select.replaceChildren();
+  allDecks().forEach((deck) => {
+    const option = createElement("option", "", deck.name);
+    option.value = deck.id;
+    select.append(option);
+  });
+  if ([...select.options].some((option) => option.value === selectedId)) {
+    select.value = selectedId;
+  }
+}
+
+function selectedDeck(select) {
+  return allDecks().find((deck) => deck.id === select.value) || PRESET_DECKS[0];
+}
+
+function deckInfoText(deck) {
+  const validation = validateDeck(deck.cards);
+  const parts = [
+    `${validation.size} cartas`,
+    `${validation.energyCount} Energias`
+  ];
+  if (validation.warnings.length) parts.push(`⚠ ${validation.warnings.join(" ")}`);
+  if (validation.errors.length) parts.push(`✖ ${validation.errors.join(" ")}`);
+  return parts.join(" · ");
+}
+
+function refreshDuelScreen() {
+  const playerInvoker = document.querySelector("#duel-player-invoker");
+  const computerInvoker = document.querySelector("#duel-computer-invoker");
+  const playerDeck = document.querySelector("#duel-player-deck");
+  const computerDeck = document.querySelector("#duel-computer-deck");
+  if (!playerInvoker.options.length) {
+    fillInvokerSelect(playerInvoker, document.querySelector("#player-invoker")?.value || "amazonia");
+    fillInvokerSelect(computerInvoker, "pantanal");
+    fillDeckSelect(playerDeck, presetDeckForInvoker(playerInvoker.value).id);
+    fillDeckSelect(computerDeck, presetDeckForInvoker(computerInvoker.value).id);
+  } else {
+    fillDeckSelect(playerDeck, playerDeck.value);
+    fillDeckSelect(computerDeck, computerDeck.value);
+  }
+  document.querySelector("#duel-player-deck-info").textContent =
+    deckInfoText(selectedDeck(playerDeck));
+  document.querySelector("#duel-computer-deck-info").textContent =
+    deckInfoText(selectedDeck(computerDeck));
+  document.querySelector("#delete-saved-deck").hidden =
+    !playerDeck.value.startsWith("salvo-");
+}
+
+function showOnlyScreen(screen) {
+  [startScreen, collectionScreen, duelScreen, builderScreen, gameScreen]
+    .forEach((candidate) => { candidate.hidden = candidate !== screen; });
+}
+
+document.querySelector("#open-duel").addEventListener("click", () => {
+  showOnlyScreen(duelScreen);
+  refreshDuelScreen();
+});
+document.querySelector("#back-from-duel").addEventListener("click", () => {
+  showOnlyScreen(startScreen);
+  document.querySelector("#open-duel")?.focus();
+});
+["#duel-player-invoker", "#duel-computer-invoker"].forEach((selector) => {
+  document.querySelector(selector).addEventListener("change", (event) => {
+    const deckSelect = document.querySelector(
+      selector.includes("player") ? "#duel-player-deck" : "#duel-computer-deck"
+    );
+    fillDeckSelect(deckSelect, presetDeckForInvoker(event.target.value).id);
+    refreshDuelScreen();
+  });
+});
+["#duel-player-deck", "#duel-computer-deck"].forEach((selector) => {
+  document.querySelector(selector).addEventListener("change", refreshDuelScreen);
+});
+document.querySelector("#delete-saved-deck").addEventListener("click", () => {
+  const playerDeck = document.querySelector("#duel-player-deck");
+  const index = Number(playerDeck.value.replace("salvo-", ""));
+  const decks = loadSavedDecks();
+  const [removed] = decks.splice(index, 1);
+  storeSavedDecks(decks);
+  fillDeckSelect(playerDeck, PRESET_DECKS[0].id);
+  refreshDuelScreen();
+  document.querySelector("#duel-message").textContent =
+    removed ? `Baralho “${removed.name}” excluído.` : "";
+});
+document.querySelector("#start-duel").addEventListener("click", () => {
+  const playerDeck = selectedDeck(document.querySelector("#duel-player-deck"));
+  const computerDeck = selectedDeck(document.querySelector("#duel-computer-deck"));
+  const problems = [
+    ...validateDeck(playerDeck.cards).errors,
+    ...validateDeck(computerDeck.cards).errors
+  ];
+  if (problems.length) {
+    document.querySelector("#duel-message").textContent =
+      `Não dá para começar: ${problems.join(" ")}`;
+    return;
+  }
+  startGame({
+    playerInvoker: document.querySelector("#duel-player-invoker").value,
+    computerInvoker: document.querySelector("#duel-computer-invoker").value,
+    playerDeck: [...playerDeck.cards],
+    computerDeck: [...computerDeck.cards],
+    allowMulligan: true
+  });
+});
+document.querySelector("#swap-opening-hand").addEventListener("click", () => {
+  engine.swapOpeningHand();
+});
+
+// Montador: grade reaproveita a carta do Arquivo, com + e − de cópias.
+function builderCounts() {
+  return countDeckCards(builderDeckIds);
+}
+
+function renderBuilder() {
+  const grid = document.querySelector("#builder-grid");
+  const counts = builderCounts();
+  const cards = filterCardCatalog(CARD_DATA, {
+    query: document.querySelector("#builder-search").value.trim(),
+    type: document.querySelector("#builder-type").value,
+    biome: document.querySelector("#builder-biome").value
+  }).sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+
+  grid.replaceChildren();
+  if (!cards.length) {
+    grid.append(createElement("p", "collection-empty", "Nenhuma carta encontrada. Ajuste os filtros."));
+  }
+  const fragment = document.createDocumentFragment();
+  cards.forEach((card) => {
+    const article = renderCollectionCard(card, 0);
+    article.removeAttribute("data-collection-index");
+    article.removeAttribute("role");
+    article.tabIndex = -1;
+    const copies = counts.get(card.id) || 0;
+    const controls = createElement("div", "builder-controls");
+    const minus = createElement("button", "button button-quiet builder-step", "−");
+    minus.type = "button";
+    minus.dataset.builderRemove = card.id;
+    minus.disabled = copies === 0;
+    minus.setAttribute("aria-label", `Tirar uma cópia de ${card.name}`);
+    const plus = createElement("button", "button button-quiet builder-step", "+");
+    plus.type = "button";
+    plus.dataset.builderAdd = card.id;
+    plus.disabled = card.type !== ENERGY_CARD_TYPE && copies >= MAX_COPIES_PER_CARD;
+    plus.setAttribute("aria-label", `Adicionar uma cópia de ${card.name}`);
+    controls.append(
+      minus,
+      createElement("span", "builder-copies", `${copies} no baralho`),
+      plus
+    );
+    article.append(controls);
+    fragment.append(article);
+  });
+  grid.append(fragment);
+  renderBuilderSummary();
+}
+
+function renderBuilderSummary() {
+  const validation = validateDeck(builderDeckIds);
+  document.querySelector("#builder-count").textContent =
+    `${validation.size}/${DUEL_DECK_SIZE}`;
+  const energyParts = ENERGY_KEYS
+    .filter((biome) => validation.energyByBiome[biome] > 0)
+    .map((biome) => `${BIOMES[biome].label} ×${validation.energyByBiome[biome]}`);
+  document.querySelector("#builder-energy-info").textContent =
+    `Energias: ${validation.energyCount}${energyParts.length ? ` (${energyParts.join(", ")})` : ""}`;
+  const curveParts = Object.entries(validation.curve)
+    .sort(([left], [right]) => Number(left) - Number(right))
+    .map(([cost, amount]) => `custo ${cost}: ${amount}`);
+  document.querySelector("#builder-curve").textContent =
+    curveParts.length ? `Curva de custo — ${curveParts.join(" · ")}` : "Curva de custo — vazia";
+  const warningsBox = document.querySelector("#builder-warnings");
+  warningsBox.replaceChildren();
+  [...validation.errors, ...validation.warnings].forEach((text) => {
+    warningsBox.append(createElement("p", "builder-warning", text));
+  });
+  const list = document.querySelector("#builder-deck-list");
+  list.replaceChildren();
+  [...builderCounts().entries()]
+    .map(([id, copies]) => ({ card: CARDS_BY_ID.get(id), copies }))
+    .filter(({ card }) => card)
+    .sort((left, right) => left.card.name.localeCompare(right.card.name, "pt-BR"))
+    .forEach(({ card, copies }) => {
+      list.append(createElement("li", "", `${copies}× ${card.name}`));
+    });
+  document.querySelector("#save-deck").disabled = !validation.valid;
+}
+
+document.querySelector("#open-deck-builder").addEventListener("click", () => {
+  const current = selectedDeck(document.querySelector("#duel-player-deck"));
+  builderDeckIds = [...current.cards];
+  document.querySelector("#builder-deck-name").value =
+    current.preset ? "" : current.name.replace(" (meu baralho)", "");
+  document.querySelector("#builder-message").textContent =
+    `Começando a partir de “${current.name}”. Ajuste as cópias e salve com um nome seu.`;
+  showOnlyScreen(builderScreen);
+  renderBuilder();
+});
+document.querySelector("#back-to-duel").addEventListener("click", () => {
+  showOnlyScreen(duelScreen);
+  refreshDuelScreen();
+});
+document.querySelector("#builder-search").addEventListener("input", renderBuilder);
+["#builder-type", "#builder-biome"].forEach((selector) => {
+  document.querySelector(selector).addEventListener("change", renderBuilder);
+});
+document.querySelector("#builder-grid").addEventListener("click", (event) => {
+  const add = event.target.closest("[data-builder-add]");
+  const remove = event.target.closest("[data-builder-remove]");
+  if (add) {
+    const card = CARDS_BY_ID.get(add.dataset.builderAdd);
+    const copies = builderCounts().get(card.id) || 0;
+    if (card.type === ENERGY_CARD_TYPE || copies < MAX_COPIES_PER_CARD) {
+      builderDeckIds.push(card.id);
+      renderBuilder();
+    }
+  } else if (remove) {
+    const index = builderDeckIds.lastIndexOf(remove.dataset.builderRemove);
+    if (index >= 0) builderDeckIds.splice(index, 1);
+    renderBuilder();
+  }
+});
+document.querySelector("#clear-deck").addEventListener("click", () => {
+  builderDeckIds = [];
+  renderBuilder();
+});
+document.querySelector("#save-deck").addEventListener("click", () => {
+  const name = document.querySelector("#builder-deck-name").value.trim();
+  const message = document.querySelector("#builder-message");
+  const validation = validateDeck(builderDeckIds);
+  if (!validation.valid) {
+    message.textContent = validation.errors.join(" ");
+    return;
+  }
+  if (!name) {
+    message.textContent = "Dê um nome ao baralho para salvar.";
+    document.querySelector("#builder-deck-name").focus();
+    return;
+  }
+  const decks = loadSavedDecks().filter((deck) => deck.name !== name);
+  decks.push({ name, cards: [...builderDeckIds] });
+  if (!storeSavedDecks(decks)) {
+    message.textContent = "Não consegui salvar neste navegador.";
+    return;
+  }
+  message.textContent = `Baralho “${name}” salvo. Ele já aparece na tela do Duelo.`;
+  showOnlyScreen(duelScreen);
+  refreshDuelScreen();
+  const playerDeck = document.querySelector("#duel-player-deck");
+  fillDeckSelect(playerDeck, `salvo-${decks.length - 1}`);
+  refreshDuelScreen();
+  document.querySelector("#duel-message").textContent =
+    `Baralho “${name}” salvo e selecionado. Bom duelo!`;
 });
 
 if (window.location.protocol === "file:") {

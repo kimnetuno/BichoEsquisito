@@ -44,7 +44,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Cartas de criatura, energia, acessório, efeito e fenômeno.
 - Movimento de criaturas durante a partida, ordens do jogador e ações do computador.
 - Regras de combate implementadas para bloqueio, voo/alcance, muralhas, regeneração,
-  iniciativa e atropelar.
+  bote primeiro e passa por cima.
 - Efeitos temporários, pausa, diário da batalha e estado de vitória/derrota.
 
 ### Tecnologia e qualidade
@@ -52,7 +52,7 @@ escopo-alvo; matchmaking, contas e ranking ainda precisam de decisão de produto
 - Interface em HTML/CSS/JavaScript, com Phaser para a apresentação do campo.
 - Servidor local para executar o jogo durante o desenvolvimento.
 - Suíte automatizada cobrindo o motor de regras, o catálogo/mapa e o motor em tempo real:
-  **70 testes passaram** na última execução.
+  **79 testes passaram** na última execução.
 - Recuperação do Git concluída: `master` está ativo no checkpoint correspondente aos
   arquivos atuais; o histórico anterior está preservado em
   `recovery/history-before-2026-12-01`.
@@ -164,6 +164,13 @@ e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresenta
   visuais dos biomas, sem alterar os custos de Energia por bioma.
 - [x] Disponibilizar a coleção completa para consulta, com busca e filtros por
   tipo e bioma, sem alterar o baralho inicial.
+- [x] Arquivo da Floresta: galeria das 200 artes com moldura por bioma, busca,
+  filtros, contagem, ampliação da carta e navegação por teclado.
+- [x] Modo Duelo contra o computador: escolha de invocador e baralho dos dois
+  lados, baralhos prontos por invocador/bioma (40 cartas, 17 Energias),
+  montador de baralho com busca/filtros, máximo de 4 cópias por carta e
+  Energias sem limite, aviso de pouca Energia sem bloquear, baralhos nomeados
+  salvos no navegador e Trocar a mão uma vez no início da partida.
 - [x] Garantir legibilidade das cartas, recursos e estados de combate em telas menores.
 - [x] Adicionar feedback visual/sonoro para compra, invocação, dano, bloqueio,
   fenômenos e fim de partida, com opção para reduzir ou silenciar efeitos.

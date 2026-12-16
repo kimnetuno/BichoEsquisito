@@ -11,6 +11,7 @@ const ATTACK_INTERVAL_MS = 1800;
 const SOURCE_COOLDOWN_MS = 4000;
 const CAST_DURATION_MS = 850;
 const COMPUTER_ACTION_MS = 2800;
+const STUN_MS = 10000; // atordoado por ~um ciclo de compra/turno em tempo real
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 const SPAWN_LANES = [130, 205, 280, 355, 430];
@@ -96,6 +97,34 @@ function isWall(creature) {
   return creature.type === "Muralha" || hasAbility(creature, "wall");
 }
 
+function isAwakenedWall(creature) {
+  return isWall(creature) && Boolean(creature.awakenedWall);
+}
+
+function canAttackInvoker(creature) {
+  return !isWall(creature) || isAwakenedWall(creature);
+}
+
+function isCreatureCard(card) {
+  return card.type === "Criatura" || card.type === "Muralha";
+}
+
+function canBeTargetedBy(card, target) {
+  if (!target) return false;
+  if (card.targetKind === "wall" && !isWall(target)) return false;
+  if (card.target === "enemy" && hasAbility(target, "hexproof")) return false;
+  return true;
+}
+
+function eligibleBlockers(owner, attacker) {
+  return owner.creatures.filter((creature) => canEngage(creature, attacker));
+}
+
+function canBlockMenace(owner, attacker) {
+  if (!hasAbility(attacker, "menace")) return true;
+  return eligibleBlockers(owner, attacker).length >= 2;
+}
+
 function isFlying(creature) {
   return hasAbility(creature, "flying");
 }
@@ -169,13 +198,15 @@ export class GameEngine {
     if (!card || player.pendingDrawCard) return false;
     if (card.type === ENERGY_CARD_TYPE) return player.sourceCooldownIn <= 0;
     if (!canPay(player, card.cost)) return false;
-    if (card.type === "Criatura") return player.creatures.length < MAX_CREATURES;
+    if (isCreatureCard(card)) return player.creatures.length < MAX_CREATURES;
     if (card.target) {
       const targetSide = card.target === "enemy"
         ? side === "player" ? "computer" : "player"
         : side;
-      return this.getPlayer(targetSide).creatures.length > 0;
+      return this.getPlayer(targetSide).creatures
+        .some((creature) => canBeTargetedBy(card, creature));
     }
+    if (hasAbility(card, "draw") || hasAbility(card, "scry")) return true;
     if (card.type === "Fenômeno" && card.durationMs > 0) {
       return !this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id);
     }
@@ -223,7 +254,7 @@ export class GameEngine {
       return true;
     }
 
-    if (card.type === "Criatura") {
+    if (isCreatureCard(card)) {
       spendEnergy(player, card.cost);
       removeFromHand(player, card);
       player.discard.push(card);
@@ -236,6 +267,26 @@ export class GameEngine {
       };
       this.scheduleDrawAfterPlay(player);
       this.state.message = `${player.name} está conjurando ${card.name}.`;
+      this.record(this.state.message);
+      this.emit();
+      return true;
+    }
+
+    if (hasAbility(card, "draw") || hasAbility(card, "scry")) {
+      spendEnergy(player, card.cost);
+      removeFromHand(player, card);
+      player.discard.push(card);
+      this.state.pendingCardUid = null;
+      if (hasAbility(card, "scry")) {
+        const seen = this.scryTopCards(side, 3);
+        const drawn = this.drawEffectCards(player, 1);
+        this.state.message = `${card.name}: ${player.name} olhou ${seen.map((item) => item.name).join(", ")}`
+          + (drawn.length ? ` e comprou ${drawn[0].name}.` : ".");
+      } else {
+        const drawn = this.drawEffectCards(player, 2);
+        this.state.message = `${card.name}: ${player.name} comprou ${drawn.map((item) => item.name).join(" e ") || "nenhuma carta"}.`;
+      }
+      this.scheduleDrawAfterPlay(player);
       this.record(this.state.message);
       this.emit();
       return true;
@@ -269,7 +320,15 @@ export class GameEngine {
         ? side === "player" ? "computer" : "player"
         : side;
       const target = this.getPlayer(targetSide).creatures.find((creature) => creature.uid === targetUid);
-      if (!target) return false;
+      if (!target || !canBeTargetedBy(card, target)) {
+        if (target && side === "player") {
+          this.state.message = card.targetKind === "wall"
+            ? `${card.name} só pode ser aplicado numa Muralha aliada.`
+            : `${target.name} tem Camuflagem e não pode ser alvo de Efeitos nem de Acessórios do rival.`;
+          this.emit();
+        }
+        return false;
+      }
       spendEnergy(player, card.cost);
       removeFromHand(player, card);
       card.owner = side;
@@ -303,9 +362,14 @@ export class GameEngine {
   commandCreature(uid, x, y, targetCreatureId = null) {
     if (!this.state || this.state.ended || this.state.paused) return false;
     const creature = this.getPlayer("player").creatures.find((item) => item.uid === uid);
-    if (!creature || isWall(creature)) return false;
+    if (!creature || (creature.stunnedUntil && this.state.elapsed < creature.stunnedUntil)) return false;
     const target = targetCreatureId ? this.getCreature(targetCreatureId) : null;
     if (target && (target.owner !== "computer" || !canEngage(creature, target))) return false;
+    if (target && !canBlockMenace(this.getPlayer("player"), target)) {
+      this.state.message = `${target.name} tem Medo do bicho: um bloqueador sozinho não basta, são necessárias duas ou mais criaturas.`;
+      this.emit();
+      return false;
+    }
 
     creature.targetCreatureId = target ? target.uid : null;
     creature.targetX = target ? null : Math.max(40, Math.min(FIELD_WIDTH - 40, x));
@@ -346,7 +410,7 @@ export class GameEngine {
 
     this.state.pendingCast = null;
     const player = this.getPlayer(cast.side);
-    if (cast.card.type === "Criatura") {
+    if (isCreatureCard(cast.card)) {
       const creature = {
         ...cast.card,
         uid: `creature-${this.nextCreatureId++}`,
@@ -362,7 +426,11 @@ export class GameEngine {
         targetY: null,
         targetCreatureId: null,
         attackCooldown: 0,
-        readyAt: this.state.elapsed + SUMMONING_DELAY_MS,
+        awakenedWall: false,
+        stunnedUntil: 0,
+        readyAt: hasAbility(cast.card, "haste")
+          ? this.state.elapsed
+          : this.state.elapsed + SUMMONING_DELAY_MS,
         speed: 42,
         regenerationReady: false
       };
@@ -370,7 +438,11 @@ export class GameEngine {
       creature.spawnY = creature.y;
       player.creatures.push(creature);
       if (cast.side === "player") this.state.selectedCreatureId = creature.uid;
-      this.state.message = `${player.name} invocou ${creature.name}. Ela ficará imobilizada por alguns instantes.`;
+      this.state.message = hasAbility(creature, "haste")
+        ? `${player.name} invocou ${creature.name} com Sai correndo: ela já pode avançar e atacar.`
+        : isWall(creature)
+          ? `${player.name} posicionou ${creature.name}; ela pode se mover e bloquear, mas não ataca o invocador rival.`
+          : `${player.name} invocou ${creature.name}. Ela ficará imobilizada por alguns instantes.`;
       this.record(this.state.message);
       return;
     }
@@ -386,10 +458,40 @@ export class GameEngine {
       this.record(this.state.message);
       return;
     }
-    if (cast.card.type === "Acessório") {
+    if (!canBeTargetedBy(cast.card, target)) {
+      if (cast.card.type === "Acessório") player.discard.push(cast.card);
+      this.state.message = `${cast.card.name} não pôde atingir ${target.name}.`;
+    } else if (cast.card.type === "Acessório") {
       target.accessories = target.accessories || [];
       target.accessories.push(cast.card);
       this.state.message = `${target.name} foi equipado com ${cast.card.name}.`;
+    } else if (hasAbility(cast.card, "awakenWall")) {
+      target.awakenedWall = true;
+      target.accessories = target.accessories || [];
+      target.accessories.push(cast.card);
+      this.state.message = `${target.name} despertou: agora pode atacar o invocador rival.`;
+    } else if (hasAbility(cast.card, "bounce")) {
+      targetPlayer.creatures = targetPlayer.creatures
+        .filter((creature) => creature.uid !== target.uid);
+      target.accessories = target.accessories || [];
+      targetPlayer.graveyard.push(...target.accessories);
+      target.accessories = [];
+      target.currentDefense = target.defense;
+      target.shield = 0;
+      target.awakenedWall = false;
+      target.stunnedUntil = 0;
+      target.targetX = null;
+      target.targetY = null;
+      target.targetCreatureId = null;
+      if (this.state.selectedCreatureId === target.uid) this.state.selectedCreatureId = null;
+      targetPlayer.hand.push(target);
+      this.state.message = `${cast.card.name} devolveu ${target.name} para a mão de ${targetPlayer.name}.`;
+    } else if (hasAbility(cast.card, "stun")) {
+      target.stunnedUntil = this.state.elapsed + STUN_MS;
+      target.targetX = null;
+      target.targetY = null;
+      target.targetCreatureId = null;
+      this.state.message = `${cast.card.name} atordoou ${target.name}; ela fica sem agir por alguns segundos.`;
     } else if (cast.card.type === "Efeito") {
       const damage = cast.card.abilities
         .filter((ability) => ability.kind === "damage")
@@ -434,6 +536,36 @@ export class GameEngine {
     this.record(this.state.message);
   }
 
+  drawEffectCards(player, count) {
+    const drawn = [];
+    for (let index = 0; index < count; index += 1) {
+      const before = new Set(player.hand.map((card) => card.uid));
+      if (!this.drawHandCard(player)) break;
+      const card = player.pendingDrawCard
+        || player.hand.find((item) => !before.has(item.uid));
+      if (card) drawn.push(card);
+      if (player.pendingDrawCard) break;
+    }
+    return drawn;
+  }
+
+  // Sem UI de escolha: reorganiza o topo com heurística simples (Energia de
+  // bioma sem fonte e criatura pagável primeiro), igual ao motor principal.
+  scryTopCards(side, count) {
+    const player = this.getPlayer(side);
+    const top = player.deck.splice(Math.max(0, player.deck.length - count));
+    const score = (card) => {
+      if (card.type === ENERGY_CARD_TYPE && player.sources[card.produces] === 0) return 3;
+      if (isCreatureCard(card) && canPay(player, card.cost)) return 2;
+      if (card.type === ENERGY_CARD_TYPE) return 1;
+      return 0;
+    };
+    top.sort((left, right) => score(left) - score(right));
+    player.deck.push(...top);
+    this.state.lastScry = top.map((card) => card.name);
+    return top;
+  }
+
   drawHandCard(player) {
     if (player.pendingDrawCard) return false;
     const card = player.deck.pop();
@@ -469,7 +601,7 @@ export class GameEngine {
     if (card.type === ENERGY_CARD_TYPE) {
       return player.sources[card.produces] < 3 ? 5 : 0;
     }
-    if (card.type === "Criatura") {
+    if (isCreatureCard(card)) {
       const cost = ENERGY_KEYS.reduce((total, group) => total + (card.cost[group] || 0), card.cost.generic || 0);
       return card.attack + card.defense - cost;
     }
@@ -525,7 +657,7 @@ export class GameEngine {
     }
 
     const creature = computer.hand
-      .filter((card) => card.type === "Criatura" && this.canPlayCard(card.uid, "computer"))
+      .filter((card) => isCreatureCard(card) && this.canPlayCard(card.uid, "computer"))
       .sort((left, right) => {
         const leftCost = ENERGY_KEYS.reduce((total, group) => total + (left.cost[group] || 0), left.cost.generic || 0);
         const rightCost = ENERGY_KEYS.reduce((total, group) => total + (right.cost[group] || 0), right.cost.generic || 0);
@@ -537,14 +669,17 @@ export class GameEngine {
     }
 
     const supportCard = computer.hand.find((card) =>
-      (card.target || (card.type === "Fenômeno" && card.durationMs > 0))
+      (card.target || hasAbility(card, "draw") || hasAbility(card, "scry")
+        || (card.type === "Fenômeno" && card.durationMs > 0))
       && this.canPlayCard(card.uid, "computer")
     );
     if (supportCard) {
       if (supportCard.target) {
         const targetSide = supportCard.target === "enemy" ? "player" : "computer";
         const targetPlayer = this.getPlayer(targetSide);
-        const target = [...targetPlayer.creatures].sort((left, right) => {
+        const target = targetPlayer.creatures
+          .filter((creature) => canBeTargetedBy(supportCard, creature))
+          .sort((left, right) => {
           if (supportCard.type === "Efeito") return left.currentDefense - right.currentDefense;
           if (supportCard.type === "Acessório") {
             return (left.accessories || []).length - (right.accessories || []).length;
@@ -567,6 +702,8 @@ export class GameEngine {
     return opponent.creatures
       .filter((target) =>
         canEngage(creature, target)
+        // Medo do bicho: um bloqueador sozinho não intercepta.
+        && canBlockMenace(opponent, creature)
         && Math.hypot(target.x - creature.x, target.y - creature.y) <= 68
       )
       .sort((left, right) =>
@@ -599,7 +736,7 @@ export class GameEngine {
 
   attackPower(creature) {
     return creature.attack
-      + (creature.accessories || []).reduce((total, accessory) => total + accessory.attackBonus, 0)
+      + (creature.accessories || []).reduce((total, accessory) => total + (accessory.attackBonus || 0), 0)
       + creature.abilities
       .filter((ability) => ability.kind === "bonusAttack" && ability.trigger === "attack")
       .reduce((total, ability) => total + ability.value, 0);
@@ -611,6 +748,14 @@ export class GameEngine {
     const remaining = damage - shieldAbsorbed;
     const overflow = Math.max(0, remaining - defender.currentDefense);
     defender.currentDefense = Math.max(0, defender.currentDefense - remaining);
+    // Veneno certeiro: qualquer dano que atravesse o escudo é letal.
+    if (hasAbility(attacker, "deathtouch") && remaining > 0) {
+      defender.currentDefense = 0;
+    }
+    // Cura da mata: recupera Equilíbrio igual ao dano causado.
+    if (hasAbility(attacker, "lifelink") && damage > 0) {
+      this.getPlayer(attacker.owner).equilibrium += damage;
+    }
 
     this.state.message = `${attacker.name} atingiu ${defender.name} com ${damage} de dano.`;
     this.record(this.state.message);
@@ -650,7 +795,8 @@ export class GameEngine {
   }
 
   resolveClash(attacker, defender, attackerPlayer, defenderPlayer) {
-    attacker.attackCooldown = ATTACK_INTERVAL_MS;
+    // Olho aberto: atacar não a deixa exposta; pode bloquear logo em seguida.
+    attacker.attackCooldown = hasAbility(attacker, "vigilance") ? 0 : ATTACK_INTERVAL_MS;
     defender.attackCooldown = ATTACK_INTERVAL_MS;
     const attackerFirst = hasAbility(attacker, "firstStrike");
     const defenderFirst = hasAbility(defender, "firstStrike");
@@ -679,15 +825,27 @@ export class GameEngine {
 
   updateCreature(creature, owner, opponent, delta) {
     if (!owner.creatures.includes(creature) || this.state.elapsed < creature.readyAt) return;
+    if (creature.stunnedUntil && this.state.elapsed < creature.stunnedUntil) return;
     creature.attackCooldown = Math.max(0, creature.attackCooldown - delta);
 
     const target = this.acquireTarget(creature, opponent);
-    if (isWall(creature)) {
-      if (
-        target
-        && Math.hypot(target.x - creature.x, target.y - creature.y) <= 42
-        && creature.attackCooldown <= 0
-      ) this.resolveClash(creature, target, owner, opponent);
+    if (isWall(creature) && !isAwakenedWall(creature)) {
+      // Muralha se move por ordem e bloqueia, mas não marcha ao invocador.
+      if (target) {
+        const distance = Math.hypot(target.x - creature.x, target.y - creature.y);
+        if (creature.targetCreatureId && distance > 42) {
+          this.moveToward(creature, target.x, target.y, delta);
+        } else if (distance <= 42 && creature.attackCooldown <= 0) {
+          this.resolveClash(creature, target, owner, opponent);
+        }
+        return;
+      }
+      if (creature.targetX !== null && creature.targetY !== null) {
+        if (this.moveToward(creature, creature.targetX, creature.targetY, delta)) {
+          creature.targetX = null;
+          creature.targetY = null;
+        }
+      }
       return;
     }
 
@@ -714,12 +872,15 @@ export class GameEngine {
       creature.attackCooldown = ATTACK_INTERVAL_MS;
       const damage = this.attackPower(creature);
       opponent.equilibrium = Math.max(0, opponent.equilibrium - damage);
+      if (hasAbility(creature, "lifelink")) owner.equilibrium += damage;
       creature.x = creature.spawnX ?? (creature.owner === "player" ? 100 : FIELD_WIDTH - 100);
       creature.y = creature.spawnY ?? FIELD_HEIGHT / 2;
       creature.targetX = null;
       creature.targetY = null;
       creature.targetCreatureId = null;
-      creature.readyAt = this.state.elapsed + ATTACK_INTERVAL_MS;
+      creature.readyAt = hasAbility(creature, "vigilance")
+        ? this.state.elapsed
+        : this.state.elapsed + ATTACK_INTERVAL_MS;
       this.state.message = `${creature.name} atingiu o Equilíbrio rival em ${damage} e recuou para se recuperar.`;
       this.record(this.state.message);
     }

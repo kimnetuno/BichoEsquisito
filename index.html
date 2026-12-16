@@ -50,7 +50,7 @@
           <ul>
             <li>O jogador inicial não compra no primeiro turno. Depois, compre uma carta no início de cada turno; jogar cartas não compra cartas. A mão comporta até cinco; se estiver cheia, descarte uma.</li>
             <li>Energia Natural é um custo genérico pago com qualquer Energia dos seis biomas.</li>
-            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. As criaturas ocupam faixas separadas; Muralhas priorizam o centro e as demais, as laterais. Muralhas ficam paradas.</li>
+            <li>Criaturas voadoras exigem Voar ou Alcance para serem bloqueadas. As criaturas ocupam faixas separadas; Muralhas priorizam o centro e as demais, as laterais. Muralhas podem se mover e bloquear, mas não atacam o invocador rival, salvo se despertadas.</li>
             <li>Bloqueie clicando em uma criatura rival e depois em uma sua desvirada; Voar e Alcance determinam quais criaturas podem bloquear.</li>
             <li>Ao atingir o invocador rival, uma criatura causa dano e volta virada; confrontos são resolvidos na virada do turno.</li>
           </ul>
@@ -58,7 +58,8 @@
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
         <div class="start-actions">
           <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
-          <button id="open-collection" class="button button-quiet" type="button">Explorar coleção de cartas</button>
+          <button id="open-duel" class="button button-primary" type="button">Modo Duelo</button>
+          <button id="open-collection" class="button button-quiet" type="button">Arquivo da Floresta</button>
         </div>
       </div>
     </section>
@@ -66,21 +67,22 @@
     <section id="collection-screen" class="collection-screen" aria-labelledby="collection-title" hidden>
       <header class="collection-header">
         <div>
-          <p class="panel-kicker">Grimório da floresta</p>
-          <h2 id="collection-title">Coleção de cartas</h2>
-          <p>As cores identificam visualmente cada bioma; não adicionam regras ou custos.</p>
+          <p class="panel-kicker">Galeria de artes</p>
+          <h2 id="collection-title">Arquivo da Floresta</h2>
+          <p>Explore as 200 cartas e suas ilustrações. Clique em uma carta para ampliá-la.</p>
         </div>
         <button id="back-to-start" class="button button-quiet" type="button">Voltar</button>
       </header>
 
       <p class="collection-color-legend">
-        Mata Atlântica: branca · Pantanal: azul · Caatinga: preta · Cerrado: vermelha ·
-        Amazônia: verde · Pampa: multicor
+        Molduras por bioma: Amazônia verde profundo · Mata Atlântica verde névoa ·
+        Caatinga ocre de barro · Cerrado vermelho-terra · Pantanal azul de água ·
+        Pampa dourado de campo · vários biomas, moldura trançada
       </p>
-      <div class="collection-filters" aria-label="Filtros da coleção">
+      <div class="collection-filters" aria-label="Filtros do Arquivo da Floresta">
         <label class="collection-filter" for="collection-search">
           Buscar carta
-          <input id="collection-search" type="search" placeholder="Nome, espécie ou texto">
+          <input id="collection-search" type="search" placeholder="Nome, nome científico ou texto" autocomplete="off">
         </label>
         <label class="collection-filter" for="collection-type">
           Tipo de carta
@@ -98,12 +100,12 @@
           Bioma
           <select id="collection-biome">
             <option value="">Todos os biomas</option>
-            <option value="mata-atlantica">Mata Atlântica · branca</option>
-            <option value="pantanal">Pantanal · azul</option>
-            <option value="caatinga">Caatinga · preta</option>
-            <option value="cerrado">Cerrado · vermelha</option>
-            <option value="amazonia">Amazônia · verde</option>
-            <option value="pampa">Pampa · multicor</option>
+            <option value="mata-atlantica">Mata Atlântica · verde névoa</option>
+            <option value="pantanal">Pantanal · azul de água</option>
+            <option value="caatinga">Caatinga · ocre de barro</option>
+            <option value="cerrado">Cerrado · vermelho-terra</option>
+            <option value="amazonia">Amazônia · verde profundo</option>
+            <option value="pampa">Pampa · dourado de campo</option>
           </select>
         </label>
       </div>
@@ -111,8 +113,122 @@
         <p id="collection-results" aria-live="polite"></p>
         <button id="clear-collection-filters" class="button button-quiet" type="button">Limpar filtros</button>
       </div>
-      <div id="collection-grid" class="collection-grid"></div>
+      <p class="collection-keyboard-hint">Teclado: use Tab para chegar às cartas, setas para navegar, Enter para ampliar e Esc para fechar.</p>
+      <div id="collection-grid" class="collection-grid" aria-label="Cartas do Arquivo da Floresta"></div>
     </section>
+
+    <section id="duel-screen" class="duel-screen" aria-labelledby="duel-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Escolha seu baralho</p>
+          <h2 id="duel-title">Modo Duelo</h2>
+          <p>Baralhos de 40 cartas, no máximo 4 cópias por carta e Energias sem limite. No início da partida você pode trocar a mão uma vez.</p>
+        </div>
+        <button id="back-from-duel" class="button button-quiet" type="button">Voltar</button>
+      </header>
+
+      <div class="duel-setup">
+        <fieldset class="duel-side">
+          <legend>Você</legend>
+          <label>Seu invocador
+            <select id="duel-player-invoker"></select>
+          </label>
+          <label>Seu baralho
+            <select id="duel-player-deck"></select>
+          </label>
+          <p id="duel-player-deck-info" class="duel-deck-info" aria-live="polite"></p>
+          <div class="duel-side-actions">
+            <button id="open-deck-builder" class="button button-quiet" type="button">Montar meu baralho</button>
+            <button id="delete-saved-deck" class="button button-quiet" type="button" hidden>Excluir baralho salvo</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="duel-side">
+          <legend>Rival (computador)</legend>
+          <label>Invocador rival
+            <select id="duel-computer-invoker"></select>
+          </label>
+          <label>Baralho da IA
+            <select id="duel-computer-deck"></select>
+          </label>
+          <p id="duel-computer-deck-info" class="duel-deck-info" aria-live="polite"></p>
+        </fieldset>
+      </div>
+
+      <p id="duel-message" class="duel-message" aria-live="polite"></p>
+      <button id="start-duel" class="button button-primary duel-start" type="button">Começar o duelo</button>
+    </section>
+
+    <section id="deck-builder-screen" class="deck-builder-screen" aria-labelledby="deck-builder-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Montador de baralho</p>
+          <h2 id="deck-builder-title">Montar meu baralho</h2>
+          <p>Toque em + e − para escolher as cópias. Energias não têm limite; as outras cartas, no máximo 4 cópias.</p>
+        </div>
+        <button id="back-to-duel" class="button button-quiet" type="button">Voltar ao Duelo</button>
+      </header>
+
+      <div class="collection-filters" aria-label="Filtros do montador">
+        <label class="collection-filter" for="builder-search">
+          Buscar carta
+          <input id="builder-search" type="search" placeholder="Nome, nome científico ou texto" autocomplete="off">
+        </label>
+        <label class="collection-filter" for="builder-type">
+          Tipo de carta
+          <select id="builder-type">
+            <option value="">Todos os tipos</option>
+            <option value="Criatura">Criatura</option>
+            <option value="Muralha">Muralha</option>
+            <option value="Energia">Energia</option>
+            <option value="Acessório">Acessório</option>
+            <option value="Efeito">Efeito</option>
+            <option value="Fenômeno">Fenômeno</option>
+          </select>
+        </label>
+        <label class="collection-filter" for="builder-biome">
+          Bioma
+          <select id="builder-biome">
+            <option value="">Todos os biomas</option>
+            <option value="amazonia">Amazônia</option>
+            <option value="mata-atlantica">Mata Atlântica</option>
+            <option value="caatinga">Caatinga</option>
+            <option value="cerrado">Cerrado</option>
+            <option value="pantanal">Pantanal</option>
+            <option value="pampa">Pampa</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="deck-builder-layout">
+        <div id="builder-grid" class="collection-grid builder-grid" aria-label="Cartas para montar o baralho"></div>
+        <aside class="deck-summary" aria-label="Resumo do baralho">
+          <h3>Seu baralho <span id="builder-count" class="count-badge">0/40</span></h3>
+          <p id="builder-energy-info"></p>
+          <p id="builder-curve"></p>
+          <div id="builder-warnings" class="builder-warnings" aria-live="polite"></div>
+          <ol id="builder-deck-list" class="builder-deck-list"></ol>
+          <label>Nome do baralho
+            <input id="builder-deck-name" type="text" placeholder="Ex.: Bichos do Pantanal" maxlength="60">
+          </label>
+          <div class="duel-side-actions">
+            <button id="save-deck" class="button button-primary" type="button">Salvar baralho</button>
+            <button id="clear-deck" class="button button-quiet" type="button">Limpar</button>
+          </div>
+          <p id="builder-message" class="duel-message" aria-live="polite"></p>
+        </aside>
+      </div>
+    </section>
+
+    <dialog id="field-card-dialog" class="field-card-dialog" aria-label="Carta ampliada">
+      <button id="close-field-card" class="field-card-close" type="button" aria-label="Fechar carta ampliada">×</button>
+      <div id="field-card-content"></div>
+      <nav id="collection-card-navigation" class="collection-card-navigation" aria-label="Navegar pelas cartas filtradas" hidden>
+        <button id="previous-collection-card" class="button button-quiet" type="button">← Anterior</button>
+        <span id="collection-card-position" aria-live="polite"></span>
+        <button id="next-collection-card" class="button button-quiet" type="button">Próxima →</button>
+      </nav>
+    </dialog>
 
     <section id="game-screen" class="game-screen" hidden>
       <header class="game-topbar">
@@ -175,10 +291,6 @@
       <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
         <p class="battlefield-help">Criaturas desviradas marcham automaticamente. Selecione uma sua e clique numa rival para interceptar ou num espaço vazio para manter posição.</p>
       </section>
-      <dialog id="field-card-dialog" class="field-card-dialog" aria-labelledby="field-card-title">
-        <button id="close-field-card" class="field-card-close" type="button" aria-label="Fechar detalhes da carta">×</button>
-        <div id="field-card-content"></div>
-      </dialog>
       <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
 
       <section class="hand-panel">
@@ -189,6 +301,7 @@
             <p>Compre uma carta no início do turno; o jogador inicial não compra no primeiro. Se a mão estiver cheia, descarte uma para recebê-la.</p>
           </div>
           <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. O turno avança automaticamente após 30 segundos sem ações.</p>
+          <button id="swap-opening-hand" class="button button-quiet" type="button" hidden>Trocar a mão (uma vez)</button>
         </div>
         <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
         <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>
