@@ -645,7 +645,7 @@ test("turno do jogador avança sozinho após inatividade e reinicia o prazo apó
   assert.equal(engine.selectCreatureForOrder(creature.uid), true);
   assert.notEqual(engine.playerTurnTimeout, originalTimeout);
 
-  runScheduledAction(engine, 30000);
+  runScheduledAction(engine, 90000);
 
   assert.equal(engine.state.phase, "end");
   assert.equal(engine.state.activeSide, "player");
@@ -1773,7 +1773,96 @@ test("Maré devolve à mão, Canto atordoa no próximo turno e compras por efeit
   player.energy = makeEnergyPool({ amazonia: 1 });
   engine.state.phase = "main";
   assert.equal(engine.playCard(roots.uid), true);
+  // Raízes que Escutam agora pede a escolha do jogador.
+  assert.equal(engine.state.pendingScry.cards.length, 3);
+  assert.equal(engine.resolveScry("scry-energy"), true);
   assert.equal(player.hand.some((card) => card.uid === "scry-energy"), true);
   assert.equal(engine.state.lastScry.length, 3);
+  assert.equal(engine.state.pendingScry, null);
+  engine.cancelScheduledActions();
+});
+
+
+test("custo genérico pode ser pago com qualquer Energia (Barreira de Samaúma com 3)", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  const wall = makeTemplateCard("barreira-de-samauma", "wall-cost");
+  player.hand = [wall];
+  player.creatures = [];
+  player.energy = makeEnergyPool({ amazonia: 3 });
+  engine.state.activeSide = "player";
+  engine.state.phase = "main";
+  assert.equal(engine.canPlayReason(wall.uid), null);
+  assert.equal(engine.playCard(wall.uid), true);
+  assert.equal(player.energy.amazonia, 0);
+  assert.equal(player.creatures.some((card) => card.uid === "wall-cost"), true);
+  engine.cancelScheduledActions();
+});
+
+test("motivo de carta desabilitada explica campo cheio e Energia que falta", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  const wall = makeTemplateCard("barreira-de-samauma", "wall-full");
+  player.hand = [wall];
+  player.creatures = [makeCard("a"), makeCard("b"), makeCard("c")];
+  player.energy = makeEnergyPool({ amazonia: 4 });
+  engine.state.activeSide = "player";
+  engine.state.phase = "main";
+  assert.match(engine.canPlayReason(wall.uid), /Campo cheio \(3\/3/);
+  player.creatures = [];
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  assert.match(engine.canPlayReason(wall.uid), /Falta 2 Energia no total/);
+  player.energy = makeEnergyPool({ pantanal: 3 });
+  assert.match(engine.canPlayReason(wall.uid), /1 semente de Amazônia/);
+  engine.cancelScheduledActions();
+});
+
+test("Encerrar turno funciona na fase principal e tutorial não tem relógio", () => {
+  const engine = new GameEngine();
+  engine.startGame({ tutorial: true });
+  engine.cancelScheduledActions();
+  engine.state.phase = "energy";
+  engine.state.activeSide = "player";
+  engine.beginMainPhase("player");
+  assert.equal(engine.playerTurnTimeout, null);
+  assert.equal(engine.state.turnDeadlineAt, null);
+  assert.equal(engine.endTurn(), true);
+  assert.equal(engine.state.phase, "end");
+  engine.cancelScheduledActions();
+});
+
+test("IA prioriza invocar criatura em vez de só baixar fontes", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const computer = engine.getPlayer("computer");
+  const creature = makeTemplateCard("curio", "ai-creature");
+  const roots = makeTemplateCard("raizes-que-escutam", "ai-roots");
+  computer.hand = [roots, creature];
+  computer.creatures = [];
+  computer.energy = makeEnergyPool({ pantanal: 1, amazonia: 1 });
+  engine.state.turnNumber = 1;
+  assert.equal(engine.chooseComputerCard().uid, "ai-creature");
+  engine.cancelScheduledActions();
+});
+
+test("estatísticas contam cartas jogadas e bichos invocados", () => {
+  const engine = new GameEngine();
+  engine.startGame();
+  engine.cancelScheduledActions();
+  const player = engine.getPlayer("player");
+  const creature = makeTemplateCard("candiru", "stats-candiru");
+  player.hand = [creature];
+  player.creatures = [];
+  player.energy = makeEnergyPool({ amazonia: 1 });
+  engine.state.activeSide = "player";
+  engine.state.phase = "main";
+  assert.equal(engine.playCard(creature.uid), true);
+  assert.equal(engine.state.stats.player.cardsPlayed, 1);
+  assert.equal(engine.state.stats.player.creaturesSummoned, 1);
   engine.cancelScheduledActions();
 });

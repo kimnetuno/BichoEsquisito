@@ -33,13 +33,20 @@ export const BIOME_COLOR_THEMES = {
 };
 
 export const INVOKERS = {
-  amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia", biome: "amazonia" },
-  "amazonia-cuca": { name: "Cuca", emoji: "🐊", title: "Guardadora da Amazônia", biome: "amazonia" },
-  "mata-atlantica": { name: "Iara", emoji: "🌊", title: "Guardiã da Mata Atlântica", biome: "mata-atlantica" },
-  caatinga: { name: "Comadre Fulozinha", emoji: "🌿", title: "Invocadora da Caatinga", biome: "caatinga" },
-  cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado", biome: "cerrado" },
-  pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal", biome: "pantanal" },
-  pampa: { name: "Caipora", emoji: "🦌", title: "Guardião dos Pampas", biome: "pampa" }
+  amazonia: { name: "Curupira", emoji: "🔥", title: "Guardião da Amazônia", biome: "amazonia",
+    description: "Mata fechada e bichos espertos: começo rápido, venenos e muralhas de raiz. Bom para a primeira partida." },
+  "amazonia-cuca": { name: "Cuca", emoji: "🐊", title: "Guardadora da Amazônia", biome: "amazonia",
+    description: "Amazônia pesada: criaturas grandes e resistentes que demoram um pouco mais, mas aguentam o tranco." },
+  "mata-atlantica": { name: "Iara", emoji: "🌊", title: "Guardiã da Mata Atlântica", biome: "mata-atlantica",
+    description: "Águas da serra: muitos bichos baratos e voadores, enxame e regeneração. Enche o campo cedo." },
+  caatinga: { name: "Comadre Fulozinha", emoji: "🌿", title: "Invocadora da Caatinga", biome: "caatinga",
+    description: "Sertão florido: espinhos, venenos e bichos teimosos que se defendem bem com pouca Energia." },
+  cerrado: { name: "Saci", emoji: "🌪️", title: "Invocador do Cerrado", biome: "cerrado",
+    description: "Capim dourado e redemoinho: ataque rápido, bote primeiro e truques que atordoam o rival." },
+  pantanal: { name: "Boitatá", emoji: "🐍", title: "Serpente ígnea do Pantanal", biome: "pantanal",
+    description: "Cheia e olhos de fogo: bichos de água grandes e muralhas de aguapé para segurar a marcha rival." },
+  pampa: { name: "Caipora", emoji: "🦌", title: "Guardião dos Pampas", biome: "pampa",
+    description: "Coxilhas do sul: defesa firme, muralha de espinilho e bichos de campo que não recuam." }
 };
 
 export const ENERGY_KEYS = Object.keys(BIOMES);
@@ -157,7 +164,7 @@ const creatures = [
   ["mosquito-palha", "Mosquito-palha", "Lutzomyia longipalpis", ["caatinga"], "invertebrados", 1, 1, 1, 0, "venom", 1, "🦟"],
   ["formiga-lava-pes", "Formiga-lava-pés", "Solenopsis invicta", ["cerrado"], "invertebrados", 1, 2, 1, 0, "swarm", 1, "🐜"],
   ["urutu-cruzeiro", "Urutu-cruzeiro", "Bothrops alternatus", ["pampa"], "anfibios-repteis", 3, 3, 1, 1, "venom", 1, "🐍"],
-  ["candiru", "Candiru", "Vandellia cirrhosa", ["amazonia"], "anfibios-repteis", 2, 1, 1, 0, "firstStrike", 0, "🐟"],
+  ["candiru", "Candiru", "Vandellia cirrhosa", ["amazonia"], "anfibios-repteis", 1, 1, 1, 0, "firstStrike", 0, "🐟"],
   ["surucucu-pico-de-jaca", "Surucucu-pico-de-jaca", "Lachesis muta", ["amazonia"], "anfibios-repteis", 4, 4, 1, 2, "venom", 1, "🐍"],
   ["lagarta-de-fogo", "Lagarta-de-fogo", "Lonomia obliqua", ["mata-atlantica"], "invertebrados", 2, 2, 1, 0, "venom", 1, "🐛"],
   ["jararaca-do-norte", "Jararaca-do-norte", "Bothrops atrox", ["amazonia"], "anfibios-repteis", 3, 3, 1, 1, "venom", 1, "🐍"],

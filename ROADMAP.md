@@ -1,4 +1,4 @@
-# Roadmap — Protetores da Floresta
+# Roadmap — Bicho Esquisito
 
 **Revisado em:** 1º de dezembro de 2026  
 **Estado do produto:** protótipo jogável local; ainda não pronto para lançamento.
@@ -166,6 +166,13 @@ e o próximo trabalho deve seguir para a Fase 2 — Alpha: conteúdo e apresenta
   tipo e bioma, sem alterar o baralho inicial.
 - [x] Arquivo da Floresta: galeria das 200 artes com moldura por bioma, busca,
   filtros, contagem, ampliação da carta e navegação por teclado.
+- [x] Tela de abertura (menu principal) em cartas grandes com arte própria em
+  xilogravura de cordel e moldura por bioma, sobre mata à noite com vagalumes
+  em CSS leve: Batalha clássica, Duelo, Caminho do Caixeiro-Viajante (tela "em breve" com o mapa
+  dos seis biomas e seus guardiões), Arquivo da Floresta, Opções (som, reduzir
+  efeitos e texto maior, salvos no navegador) e Créditos. Navegação por
+  teclado (Tab/setas/Enter), toque e foco visível; cada opção do menu é uma
+  porta para ir preenchendo nas próximas fases.
 - [x] Modo Duelo contra o computador: escolha de invocador e baralho dos dois
   lados, baralhos prontos por invocador/bioma (40 cartas, 17 Energias),
   montador de baralho com busca/filtros, máximo de 4 cópias por carta e

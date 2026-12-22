@@ -4,19 +4,75 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111a14">
-  <title>Protetores da Floresta — Batalha por turnos</title>
+  <title>Bicho Esquisito — Batalha por turnos</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div class="page-grain" aria-hidden="true"></div>
   <header class="site-header">
     <p class="eyebrow">Estratégia viva dos biomas brasileiros</p>
-    <h1>Protetores <span>da Floresta</span></h1>
+    <h1>Bicho <span>Esquisito</span></h1>
     <p>Comande criaturas, reúna energia dos biomas e proteja o Equilíbrio.</p>
   </header>
 
-  <main class="app-shell">
-    <section id="start-screen" class="intro-panel">
+  <section id="intro-screen" class="intro-screen" aria-label="Abertura do jogo">
+    <video id="intro-video" playsinline preload="auto"></video>
+    <div class="intro-controls">
+      <button id="intro-start" type="button">▶ Assistir à abertura</button>
+      <button id="intro-skip" type="button" hidden>Pular ⏭</button>
+    </div>
+  </section>
+
+  <main class="app-shell" hidden id="app-shell">
+    <section id="start-screen" class="menu-screen" aria-labelledby="menu-title">
+      <div class="menu-fireflies" aria-hidden="true"></div>
+      <div class="menu-heading">
+        <p class="panel-kicker">Bicho Esquisito</p>
+        <h2 id="menu-title">A mata precisa de você.</h2>
+        <p>Escolha por onde começar. Cada carta é uma porta: batalha, duelo, o caminho do caixeiro-viajante, arquivo, opções e créditos.</p>
+      </div>
+      <nav class="menu-grid" aria-label="Menu principal">
+        <button id="open-classic" class="menu-card biome-frame" style="--frame:#1e5631;--frame-dark:#0d2f1a" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#0d1a24"/><circle cx="168" cy="24" r="11" fill="#f3ead2"/><circle cx="163" cy="21" r="10" fill="#0d1a24"/><path d="M0 130 L0 78 L18 96 L30 62 L46 94 L60 130 Z M140 130 L156 70 L172 98 L186 66 L200 92 L200 130 Z" fill="#123524"/><path d="M0 112 Q60 98 110 108 T200 104 L200 130 L0 130 Z" fill="#1e5631"/><ellipse cx="100" cy="92" rx="30" ry="17" fill="#2c1c0d"/><circle cx="128" cy="80" r="10" fill="#2c1c0d"/><path d="M92 76 Q100 52 116 66" stroke="#f0d98f" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="132" cy="78" r="2.4" fill="#ffe9a8"/><path d="M78 104 l-12 10 M96 108 l-4 12 M118 104 l10 10" stroke="#2c1c0d" stroke-width="6" stroke-linecap="round"/></svg></span>
+          <span class="menu-name">Batalha clássica</span>
+          <span class="menu-desc">Partida rápida contra o computador, do jeito que o jogo nasceu.</span>
+          <span class="menu-tag">Jogar agora</span>
+        </button>
+        <button id="open-duel" class="menu-card biome-frame" style="--frame:#b6502e;--frame-dark:#5e2415" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#0d1a24"/><circle cx="168" cy="24" r="11" fill="#f3ead2"/><circle cx="163" cy="21" r="10" fill="#0d1a24"/><path d="M0 112 Q60 98 110 108 T200 104 L200 130 L0 130 Z" fill="#1e5631"/><path d="M62 108 q-14-34 6-52 q4 18 12 22 q10-16 4-34 q22 14 18 40 q16 2 20 24 Z" fill="#e6815f"/><circle cx="86" cy="86" r="4" fill="#2a1408"/><path d="M138 108 q14-34-6-52 q-4 18-12 22 q-10-16-4-34 q-22 14-18 40 q-16 2-20 24 Z" fill="#75aee8" transform="translate(28 0) scale(-1 1) translate(-200 0)"/><path d="M96 44 l8 14 l-8 14 l8 14" stroke="#ffe9a8" stroke-width="4" fill="none" stroke-linecap="round"/></svg></span>
+          <span class="menu-name">Duelo</span>
+          <span class="menu-desc">Escolha invocador e baralho, monte o seu e encare a IA.</span>
+          <span class="menu-tag">Jogar agora</span>
+        </button>
+        <button id="open-campaign" class="menu-card biome-frame" style="--frame:#2e6f9e;--frame-dark:#143d5c" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#173a2a"/><path d="M14 104 Q52 60 84 78 T150 44 T188 30" stroke="#f3ead2" stroke-width="4" stroke-dasharray="2 9" fill="none" stroke-linecap="round"/><path d="M150 44 l0-30 l34 8 l-34 10" fill="#c0392b"/><circle cx="14" cy="104" r="6" fill="#f0d98f"/><circle cx="84" cy="78" r="6" fill="#f0d98f"/><circle cx="188" cy="30" r="6" fill="#f0d98f"/><path d="M30 40 q10-18 24 0 q-12 6-24 0 M120 104 q10-18 24 0 q-12 6-24 0" fill="#7fae6d"/></svg></span>
+          <span class="menu-name">Caminho do Caixeiro-Viajante</span>
+          <span class="menu-desc">Siga o caixeiro-viajante pelos seis biomas, guardião por guardião.</span>
+          <span class="menu-tag">Em breve</span>
+        </button>
+        <button id="open-collection" class="menu-card biome-frame" style="--frame:#7fae6d;--frame-dark:#33512f" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#10241a"/><path d="M100 118 V44" stroke="#f3ead2" stroke-width="4"/><path d="M100 48 Q64 30 34 44 V108 Q64 94 100 110 Q136 94 166 108 V44 Q136 30 100 48" fill="#f3ead2"/><path d="M100 56 Q72 42 46 52 M100 72 Q72 58 46 68 M100 56 Q128 42 154 52 M100 72 Q128 58 154 68" stroke="#8a6d2f" stroke-width="3" fill="none"/><circle cx="100" cy="30" r="13" fill="#bfe3c8" opacity="0.9"/><path d="M92 30 q8-10 16 0 q-8 8-16 0" fill="#1e5631"/></svg></span>
+          <span class="menu-name">Arquivo da Floresta</span>
+          <span class="menu-desc">As 200 cartas com arte, busca e filtro por bioma.</span>
+          <span class="menu-tag">Folhear</span>
+        </button>
+        <button id="open-options" class="menu-card biome-frame" style="--frame:#c98a3d;--frame-dark:#7a4a1d" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#241608"/><circle cx="100" cy="65" r="34" fill="none" stroke="#f0d98f" stroke-width="5"/><path d="M100 22 v14 M100 94 v14 M57 65 h14 M129 65 h14 M70 35 l10 10 M120 85 l10 10 M130 35 l-10 10 M80 85 l-10 10" stroke="#f0d98f" stroke-width="6" stroke-linecap="round"/><circle cx="100" cy="65" r="12" fill="#ffe9a8"/><path d="M100 58 q7 7 0 14 q-7-7 0-14" fill="#7a4a1d"/></svg></span>
+          <span class="menu-name">Opções</span>
+          <span class="menu-desc">Som, efeitos e acessibilidade do seu jeito.</span>
+          <span class="menu-tag">Ajustar</span>
+        </button>
+        <button id="open-credits" class="menu-card biome-frame" style="--frame:#d7b96b;--frame-dark:#8a6d2f" type="button">
+          <span class="menu-art" aria-hidden="true"><svg viewBox="0 0 200 130" role="presentation" focusable="false"><rect width="200" height="130" fill="#0d1a24"/><circle cx="168" cy="24" r="11" fill="#f3ead2"/><circle cx="163" cy="21" r="10" fill="#0d1a24"/><path d="M0 130 L0 78 L18 96 L30 62 L46 94 L60 130 Z M140 130 L156 70 L172 98 L186 66 L200 92 L200 130 Z" fill="#123524"/><path d="M100 26 l7 20 l21 1 l-16 13 l5 21 l-17-12 l-17 12 l5-21 l-16-13 l21-1 Z" fill="#f0d98f"/><path d="M52 112 q48-16 96 0" stroke="#f3ead2" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="52" cy="112" r="4" fill="#ffe9a8"/><circle cx="148" cy="112" r="4" fill="#ffe9a8"/></svg></span>
+          <span class="menu-name">Créditos</span>
+          <span class="menu-desc">Quem fez, de onde veio e o que inspira o jogo.</span>
+          <span class="menu-tag">Conhecer</span>
+        </button>
+      </nav>
+      <p class="menu-hint">Teclado: Tab ou setas para navegar, Enter para abrir.</p>
+    </section>
+
+    <section id="classic-screen" class="intro-panel" hidden>
       <div class="intro-art" aria-hidden="true">
         <span class="intro-moon">☾</span>
         <span class="intro-creature">🪲</span>
@@ -58,9 +114,86 @@
         <p id="local-launch-message" class="launch-help" hidden>Abra <strong>iniciar-jogo.bat</strong> para iniciar o jogo no navegador.</p>
         <div class="start-actions">
           <button id="start-game" class="button button-primary" type="button">Começar a batalha</button>
-          <button id="open-duel" class="button button-primary" type="button">Modo Duelo</button>
-          <button id="open-collection" class="button button-quiet" type="button">Arquivo da Floresta</button>
+          <button id="back-from-classic" class="button button-quiet" type="button">Voltar ao menu</button>
         </div>
+      </div>
+    </section>
+
+    <section id="campaign-screen" class="info-screen" aria-labelledby="campaign-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Em breve</p>
+          <h2 id="campaign-title">Caminho do Caixeiro-Viajante</h2>
+          <p>O caixeiro-viajante cruza o Brasil com sua mala de cartas: cada bioma é uma parada da viagem, com seu invocador guardião esperando no fim da trilha. Você vai com ele, aprendendo os bichos de cada lugar.</p>
+        </div>
+        <button id="back-from-campaign" class="button button-quiet" type="button">Voltar</button>
+      </header>
+      <div class="campaign-map" aria-hidden="true">
+        <svg viewBox="0 0 640 300" role="presentation" focusable="false">
+          <rect width="640" height="300" fill="#0d1f16"/>
+          <path d="M60 250 Q170 150 260 190 T430 110 T580 60" stroke="#f3ead2" stroke-width="5" stroke-dasharray="2 14" fill="none" stroke-linecap="round"/>
+          <g font-family="Georgia, serif" font-size="19" fill="#f3ead2" text-anchor="middle">
+            <circle cx="60" cy="250" r="34" fill="#1e5631"/><text x="60" y="256">Amazônia</text>
+            <circle cx="185" cy="178" r="34" fill="#7fae6d"/><text x="185" y="172">Mata</text><text x="185" y="194">Atlântica</text>
+            <circle cx="300" cy="196" r="34" fill="#c98a3d"/><text x="300" y="202">Caatinga</text>
+            <circle cx="405" cy="132" r="34" fill="#b6502e"/><text x="405" y="138">Cerrado</text>
+            <circle cx="500" cy="96" r="34" fill="#2e6f9e"/><text x="500" y="102">Pantanal</text>
+            <circle cx="580" cy="60" r="34" fill="#d7b96b"/><text x="580" y="66" fill="#2a1c0d">Pampa</text>
+          </g>
+        </svg>
+      </div>
+      <ol class="campaign-steps">
+        <li><strong>Amazônia</strong> — Curupira e Cuca guardam a mata fechada.</li>
+        <li><strong>Mata Atlântica</strong> — Iara canta nas águas da serra.</li>
+        <li><strong>Caatinga</strong> — Comadre Fulozinha protege o sertão florido.</li>
+        <li><strong>Cerrado</strong> — Saci gira no meio do capim dourado.</li>
+        <li><strong>Pantanal</strong> — Boitatá acende os olhos na cheia.</li>
+        <li><strong>Pampa</strong> — Caipora vigia as coxilhas do sul.</li>
+      </ol>
+      <p class="info-note">O caminho ainda está sendo desenhado e o caixeiro-viajante está arrumando a mala. Enquanto isso, a Batalha clássica e o Duelo já estão jogáveis no menu.</p>
+    </section>
+
+    <section id="options-screen" class="info-screen" aria-labelledby="options-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Do seu jeito</p>
+          <h2 id="options-title">Opções</h2>
+          <p>As escolhas ficam salvas neste navegador.</p>
+        </div>
+        <button id="back-from-options" class="button button-quiet" type="button">Voltar</button>
+      </header>
+      <div class="options-list">
+        <label class="option-row">
+          <input id="option-sound" type="checkbox">
+          <span><strong>Som ligado</strong><small>Toques curtos ao jogar cartas, atacar e vencer ou perder.</small></span>
+        </label>
+        <label class="option-row">
+          <input id="option-reduce-effects" type="checkbox">
+          <span><strong>Reduzir efeitos</strong><small>Menos animação e movimento na tela, incluindo os vagalumes do menu.</small></span>
+        </label>
+        <label class="option-row">
+          <input id="option-large-text" type="checkbox">
+          <span><strong>Texto maior</strong><small>Aumenta o tamanho das letras da interface.</small></span>
+        </label>
+      </div>
+      <p id="options-message" class="duel-message" aria-live="polite"></p>
+    </section>
+
+    <section id="credits-screen" class="info-screen" aria-labelledby="credits-title" hidden>
+      <header class="collection-header">
+        <div>
+          <p class="panel-kicker">Quem fez</p>
+          <h2 id="credits-title">Créditos</h2>
+          <p>Bicho Esquisito.</p>
+        </div>
+        <button id="back-from-credits" class="button button-quiet" type="button">Voltar</button>
+      </header>
+      <div class="credits-body">
+        <p><strong>Criação:</strong> Kim — conceito, cartas, invocadores e direção do jogo.</p>
+        <p><strong>O jogo:</strong> cartas de bichos, plantas e insetos brasileiros dos seis biomas — Amazônia, Mata Atlântica, Caatinga, Cerrado, Pantanal e Pampa — invocados por entidades do folclore: Curupira, Cuca, Iara, Comadre Fulozinha, Saci, Boitatá e Caipora.</p>
+        <p><strong>Linguagem visual:</strong> xilogravura de cordel colorida, faixa geométrica inspirada na cerâmica marajoara, moldura na cor de cada bioma e custo em sementes.</p>
+        <p><strong>Inspirações:</strong> fauna, flora e folclore brasileiros; teatro e educação ambiental; jogos de cartas de estratégia e batalhas em tempo real dos anos 90, relidos com identidade própria.</p>
+        <p class="info-note">Observar · conhecer · proteger.</p>
       </div>
     </section>
 
@@ -136,6 +269,7 @@
           <label>Seu baralho
             <select id="duel-player-deck"></select>
           </label>
+          <p id="duel-player-invoker-info" class="duel-invoker-info"></p>
           <p id="duel-player-deck-info" class="duel-deck-info" aria-live="polite"></p>
           <div class="duel-side-actions">
             <button id="open-deck-builder" class="button button-quiet" type="button">Montar meu baralho</button>
@@ -151,12 +285,15 @@
           <label>Baralho da IA
             <select id="duel-computer-deck"></select>
           </label>
+          <p id="duel-computer-invoker-info" class="duel-invoker-info"></p>
           <p id="duel-computer-deck-info" class="duel-deck-info" aria-live="polite"></p>
         </fieldset>
       </div>
 
-      <p id="duel-message" class="duel-message" aria-live="polite"></p>
-      <button id="start-duel" class="button button-primary duel-start" type="button">Começar o duelo</button>
+      <div class="duel-start-bar">
+        <p id="duel-message" class="duel-message" aria-live="polite"></p>
+        <button id="start-duel" class="button button-primary duel-start" type="button">Começar o duelo</button>
+      </div>
     </section>
 
     <section id="deck-builder-screen" class="deck-builder-screen" aria-labelledby="deck-builder-title" hidden>
@@ -242,9 +379,12 @@
           <div id="creature-actions" class="creature-actions"></div>
         </div>
         <div class="topbar-actions">
+          <button id="back-to-menu" class="button button-quiet" type="button">← Menu</button>
           <button id="toggle-effects" class="button button-quiet" type="button" aria-pressed="false">Efeitos: completos</button>
           <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
           <button id="new-game" class="button button-quiet" type="button">Nova batalha</button>
+          <button id="end-turn" class="button button-primary end-turn" type="button">Encerrar turno</button>
+          <span id="turn-clock" class="turn-clock" aria-live="off"></span>
         </div>
       </header>
 
@@ -273,7 +413,7 @@
         <article class="side-hud player-hud">
           <div class="side-hud-heading">
             <div>
-              <span class="side-label">Protetor</span>
+              <span class="side-label">Você</span>
               <h3>Você</h3>
             </div>
             <strong class="life-total"><span id="player-life">20</span><small>Equilíbrio</small></strong>
@@ -288,8 +428,25 @@
         </article>
       </section>
 
+      <div id="guide-banner" class="guide-banner" aria-live="polite" hidden></div>
+      <section id="scry-panel" class="scry-panel" aria-label="Escolha das Raízes que Escutam" hidden>
+        <h3>🌳 Raízes que Escutam</h3>
+        <p>Olhe o topo do seu baralho e escolha qual carta comprar. As outras voltam para o topo na ordem mostrada.</p>
+        <div id="scry-cards" class="scry-cards"></div>
+      </section>
+      <section id="victory-panel" class="victory-panel" aria-label="Resultado da partida" hidden>
+        <div class="victory-fireflies" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>
+        <h3 id="victory-title">Você venceu!</h3>
+        <p id="victory-subtitle"></p>
+        <dl id="victory-stats" class="victory-stats"></dl>
+        <div class="victory-actions">
+          <button id="victory-rematch" class="button button-primary" type="button">Jogar de novo</button>
+          <button id="victory-menu" class="button button-quiet" type="button">Voltar ao menu</button>
+        </div>
+      </section>
+
       <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
-        <p class="battlefield-help">Criaturas desviradas marcham automaticamente. Selecione uma sua e clique numa rival para interceptar ou num espaço vazio para manter posição.</p>
+        <p class="battlefield-help">Seus bichos desvirados marcham sozinhos pela trilha até o invocador rival. Selecione um seu e clique numa criatura rival para interceptá-la, ou num espaço vazio para ele segurar posição e defender.</p>
       </section>
       <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
 
@@ -300,7 +457,7 @@
             <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
             <p>Compre uma carta no início do turno; o jogador inicial não compra no primeiro. Se a mão estiver cheia, descarte uma para recebê-la.</p>
           </div>
-          <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. O turno avança automaticamente após 30 segundos sem ações.</p>
+          <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. Quando terminar, toque em <strong>Encerrar turno</strong>. Na primeira partida não há relógio.</p>
           <button id="swap-opening-hand" class="button button-quiet" type="button" hidden>Trocar a mão (uma vez)</button>
         </div>
         <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
@@ -318,5 +475,35 @@
   <footer class="site-footer">Observar · conhecer · proteger</footer>
   <script src="vendor/phaser.min.js"></script>
   <script type="module" src="js/main.js"></script>
+  <script>
+    (function () {
+      var fila = ["video/vinheta-nozis.mp4", "video/abertura.mp4"];
+      var i = 0;
+      var video = document.getElementById("intro-video");
+      var start = document.getElementById("intro-start");
+      var skip = document.getElementById("intro-skip");
+      var intro = document.getElementById("intro-screen");
+      var app = document.getElementById("app-shell");
+      function entrar() {
+        video.pause();
+        intro.hidden = true;
+        app.hidden = false;
+        document.body.classList.add("jogo-aberto");
+      }
+      function tocar() {
+        if (i >= fila.length) { entrar(); return; }
+        video.src = fila[i];
+        video.play().catch(function () { entrar(); });
+      }
+      video.addEventListener("ended", function () { i += 1; tocar(); });
+      video.addEventListener("error", function () { i += 1; tocar(); });
+      start.addEventListener("click", function () {
+        start.hidden = true;
+        skip.hidden = false;
+        tocar();
+      });
+      skip.addEventListener("click", entrar);
+    })();
+  </script>
 </body>
 </html>
