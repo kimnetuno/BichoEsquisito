@@ -7,7 +7,7 @@ const MAX_FIELD_SIZE = 3;
 const PHASE_PAUSE = 1200;
 const COMPUTER_PAUSE = 2000;
 const TURN_PAUSE = 2200;
-const PLAYER_TURN_IDLE_MS = 30000;
+const PLAYER_TURN_IDLE_MS = 90000;
 const BLOCKING_IDLE_MS = 15000;
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
@@ -295,6 +295,10 @@ export class GameEngine {
   resetPlayerTurnTimeout() {
     if (!this.state || this.state.activeSide !== "player" || this.state.phase !== "main") return;
     this.cancelScheduledAction(this.playerTurnTimeout);
+    this.playerTurnTimeout = null;
+    this.state.turnDeadlineAt = null;
+    // Primeira partida (tutorial): sem relógio. O jogador encerra quando quiser.
+    if (this.state.tutorial) return;
     this.playerTurnTimeout = this.schedule(() => {
       this.playerTurnTimeout = null;
       if (!this.state || this.state.ended || this.state.activeSide !== "player"
@@ -303,6 +307,28 @@ export class GameEngine {
       this.confirmAttackers();
       this.endPlayerTurn();
     }, PLAYER_TURN_IDLE_MS);
+    this.state.turnDeadlineAt = this.playerTurnTimeout.dueAt || null;
+  }
+
+  // Botão "Encerrar turno": funciona na fase principal (passa pelo combate)
+  // e na fase pós-combate, sem esperar o avanço automático.
+  endTurn() {
+    if (!this.state || this.state.ended || this.state.paused
+      || this.state.activeSide !== "player"
+      || !["main", "second-main"].includes(this.state.phase)
+      || this.state.pendingScry || this.state.pendingDrawCard) return false;
+    this.state.pendingTargetCardId = null;
+    if (this.state.phase === "main") {
+      this.beginCombat();
+      this.confirmAttackers();
+    }
+    return this.endPlayerTurn();
+  }
+
+  recordCardPlayed(side, card) {
+    if (!this.state.stats) return;
+    this.state.stats[side].cardsPlayed += 1;
+    if (isCreatureCard(card)) this.state.stats[side].creaturesSummoned += 1;
   }
 
   resetBlockResolutionTimeout() {
@@ -374,7 +400,8 @@ export class GameEngine {
     computerDeck = STARTER_DECK,
     playerInvoker = null,
     computerInvoker = null,
-    allowMulligan = false
+    allowMulligan = false,
+    tutorial = false
   } = {}) {
     this.cancelScheduledActions();
     const player = createPlayer("player", "Você", playerDeck, this.random, playerInvoker);
@@ -405,7 +432,15 @@ export class GameEngine {
       selectedCreatureId: null,
       clashes: [],
       // Modo Duelo: trocar a mão inicial uma única vez, antes de jogar.
-      mulliganAvailable: Boolean(allowMulligan)
+      mulliganAvailable: Boolean(allowMulligan),
+      tutorial: Boolean(tutorial),
+      turnIdleMs: PLAYER_TURN_IDLE_MS,
+      turnDeadlineAt: null,
+      pendingScry: null,
+      stats: {
+        player: { cardsPlayed: 0, creaturesSummoned: 0, damageDealt: 0 },
+        computer: { cardsPlayed: 0, creaturesSummoned: 0, damageDealt: 0 }
+      }
     };
     this.record("A batalha começou. Cada lado recebeu cinco cartas.");
     this.startTurn("player", false);
@@ -548,7 +583,7 @@ export class GameEngine {
     const turnText = side === "player" ? "Sua vez" : "Turno do computador";
     this.state.phase = "main";
     this.state.message = side === "player"
-      ? "Sua vez. Jogue cartas e dê ordens; o turno avança após 30 segundos sem ações."
+      ? this.playerMainPhaseMessage()
       : `${turnText}. Fase principal: jogue uma Energia, use-a e prepare sua estratégia.`;
     this.emit();
     if (side === "computer") {
@@ -558,34 +593,90 @@ export class GameEngine {
     }
   }
 
-  canPlayCard(uid) {
-    if (!this.state || this.state.ended || this.state.paused
-      || this.state.activeSide !== "player"
-      || !["main", "second-main"].includes(this.state.phase)) {
-      return false;
+  playerMainPhaseMessage() {
+    if (this.state.tutorial && this.state.turnNumber <= 1) {
+      return "Sua vez, sem pressa: baixe uma fonte de Energia e invoque um bicho. "
+        + "Ele marcha sozinho pela trilha até o invocador rival — você não precisa clicar para atacar. "
+        + "Quando terminar, toque em Encerrar turno.";
     }
-    if (this.state.pendingTargetCardId && this.state.pendingTargetCardId !== uid) return false;
+    if (this.state.tutorial && this.state.turnNumber === 2) {
+      return "Sua vez: bichos desvirados marcham sozinhos. Para defender, selecione um bicho seu "
+        + "e clique numa criatura rival para interceptá-la; o confronto se resolve na virada do turno. "
+        + "Toque em Encerrar turno quando terminar.";
+    }
+    if (this.state.tutorial) {
+      return "Sua vez, sem relógio nesta primeira partida: jogue cartas, dê ordens de interceptação "
+        + "e toque em Encerrar turno quando terminar.";
+    }
+    return "Sua vez. Jogue cartas e dê ordens; toque em Encerrar turno quando terminar "
+      + "(o turno também avança sozinho após 90 segundos sem ações).";
+  }
 
+  canPlayCard(uid) {
+    return this.canPlayReason(uid) === null;
+  }
+
+  // Motivo legível de a carta estar desabilitada (null = pode jogar).
+  canPlayReason(uid) {
+    if (!this.state || this.state.ended) return "A partida terminou.";
+    if (this.state.paused) return "A partida está pausada.";
+    if (this.state.pendingScry) return "Escolha primeiro uma carta das Raízes que Escutam.";
+    if (this.state.activeSide !== "player") return "Espere o turno do computador terminar.";
+    if (!["main", "second-main"].includes(this.state.phase)) {
+      return this.state.phase === "discard"
+        ? "Escolha uma carta para descartar primeiro."
+        : "Espere a sua fase principal.";
+    }
+    if (this.state.pendingTargetCardId && this.state.pendingTargetCardId !== uid) {
+      return "Escolha o alvo da carta selecionada ou clique nela de novo para cancelar.";
+    }
     const player = this.getPlayer("player");
     const card = player.hand.find((heldCard) => heldCard.uid === uid);
-    if (!card) return false;
-    if (card.type === ENERGY_CARD_TYPE) return !player.energySourcePlayedThisTurn;
-    if (isCreatureCard(card)) {
-      return player.creatures.length < MAX_FIELD_SIZE && canPay(player, card.cost);
+    if (!card) return "Esta carta não está na sua mão.";
+    if (card.type === ENERGY_CARD_TYPE) {
+      return player.energySourcePlayedThisTurn
+        ? "Você já baixou uma fonte de Energia neste turno."
+        : null;
     }
-    if (!canPay(player, card.cost)) return false;
-    if (card.target === "ally") {
-      return player.creatures.some((creature) => canBeTargetedBy(card, creature, "player"));
+    if (isCreatureCard(card) && player.creatures.length >= MAX_FIELD_SIZE) {
+      return `Campo cheio (${player.creatures.length}/${MAX_FIELD_SIZE} bichos). `
+        + "Espere um bicho sair de campo para invocar outro.";
     }
-    if (card.target === "enemy") {
-      return this.getPlayer("computer").creatures
-        .some((creature) => canBeTargetedBy(card, creature, "player"));
+    if (!canPay(player, card.cost)) {
+      const missing = [];
+      ENERGY_KEYS.forEach((key) => {
+        const deficit = (card.cost[key] || 0) - player.energy[key];
+        if (deficit > 0) {
+          missing.push(`${deficit} semente${deficit > 1 ? "s" : ""} de ${BIOMES[key].label}`);
+        }
+      });
+      const totalCost = ENERGY_KEYS.reduce(
+        (total, key) => total + (card.cost[key] || 0), card.cost.generic || 0);
+      const totalEnergy = ENERGY_KEYS.reduce((total, key) => total + player.energy[key], 0);
+      if (totalEnergy < totalCost) {
+        missing.push(`${totalCost - totalEnergy} Energia no total`);
+      }
+      return `Falta ${missing.join(" e ")} para jogar ${card.name}.`;
     }
-    if (hasAbility(card, "draw") || hasAbility(card, "scry")) return true;
+    if (card.target === "ally"
+      && !player.creatures.some((creature) => canBeTargetedBy(card, creature, "player"))) {
+      return card.targetKind === "wall"
+        ? "Precisa de uma Muralha sua em campo."
+        : "Precisa de uma criatura sua em campo.";
+    }
+    if (card.target === "enemy"
+      && !this.getPlayer("computer").creatures
+        .some((creature) => canBeTargetedBy(card, creature, "player"))) {
+      return "Precisa de uma criatura rival em campo.";
+    }
+    if (hasAbility(card, "draw") || hasAbility(card, "scry")) return null;
     if (card.type === "Fenômeno" && card.durationMs > 0) {
-      return !this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id);
+      return this.state.activePhenomena.some((phenomenon) => phenomenon.card.id === card.id)
+        ? "Este fenômeno já está ativo no campo."
+        : null;
     }
-    return false;
+    if (isCreatureCard(card) || card.target) return null;
+    return "Esta carta não pode ser jogada agora.";
   }
 
   playCard(uid) {
@@ -701,6 +792,37 @@ export class GameEngine {
     return top;
   }
 
+  // Resolve a escolha das Raízes que Escutam: compra a carta escolhida e
+  // devolve as outras ao topo, na ordem em que foram mostradas.
+  resolveScry(uid) {
+    if (!this.state || this.state.paused || this.state.ended || !this.state.pendingScry) {
+      return false;
+    }
+    const player = this.getPlayer("player");
+    const seen = this.state.pendingScry.cards;
+    const chosen = seen.find((card) => card.uid === uid);
+    if (!chosen) return false;
+    const remaining = seen.filter((card) => card.uid !== uid);
+    player.deck.push(...[...remaining].reverse());
+    const cardName = this.state.pendingScry.cardName;
+    this.state.pendingScry = null;
+    if (player.hand.length >= MAX_HAND_SIZE) {
+      this.state.pendingDrawCard = chosen;
+      this.state.pendingDrawResumePhase = this.state.phase;
+      this.state.phase = "discard";
+      this.state.message = `${cardName}: você escolheu ${chosen.name}, mas a mão está cheia. `
+        + "Escolha uma carta para descartar e recebê-la.";
+    } else {
+      player.hand.push(chosen);
+      this.state.message = `${cardName}: você olhou ${seen.map((item) => item.name).join(", ")} `
+        + `e comprou ${chosen.name}.`;
+    }
+    this.record(this.state.message);
+    this.emit();
+    if (this.state.phase !== "discard") this.resetPlayerTurnTimeout();
+    return true;
+  }
+
   playCardForSide(side, card, targetUid = null) {
     if (side === "player") this.state.mulliganAvailable = false;
     const player = this.getPlayer(side);
@@ -714,6 +836,7 @@ export class GameEngine {
       );
       player.energySourcePlayedThisTurn = true;
       removeFromHand(player, card);
+      this.recordCardPlayed(side, card);
       this.state.message = `${player.name} jogou ${card.name} e recebeu 1 Energia ${BIOMES[card.produces].label}.`;
       this.record(`${this.state.message} Uma fonte de Energia pode ser jogada por turno.`);
       this.onEffect("leaves");
@@ -739,6 +862,7 @@ export class GameEngine {
 
       spendEnergy(player, card.cost);
       removeFromHand(player, card);
+      this.recordCardPlayed(side, card);
       card.owner = side;
 
       if (card.type === "Acessório") {
@@ -854,6 +978,28 @@ export class GameEngine {
       spendEnergy(player, card.cost);
       removeFromHand(player, card);
       player.graveyard.push(card);
+      this.recordCardPlayed(side, card);
+      if (hasAbility(card, "scry") && side === "player") {
+        // Escolha do jogador: olhar o topo e decidir qual carta comprar.
+        const count = getAbilityValue(card, "scry") || 3;
+        const top = player.deck.splice(Math.max(0, player.deck.length - count));
+        const seen = [...top].reverse(); // ordem de compra (topo primeiro)
+        this.state.pendingScry = { cardName: card.name, cards: seen };
+        this.state.lastScry = seen.map((item) => item.name);
+        this.state.message = seen.length
+          ? `${card.name}: olhe as ${seen.length} cartas do topo do seu baralho `
+            + `(${seen.map((item) => item.name).join(", ")}) e escolha qual comprar. `
+            + "As outras voltam para o topo na ordem mostrada."
+          : `${card.name}: seu baralho está vazio, nenhuma carta para olhar.`;
+        if (!seen.length) {
+          player.lostByDeck = true;
+          this.checkWinner();
+        }
+        this.record(this.state.message);
+        this.onEffect("spell", { side });
+        this.emit();
+        return true;
+      }
       if (hasAbility(card, "scry")) {
         const seen = this.scryTopCards(side, getAbilityValue(card, "scry") || 3);
         const drawn = this.drawEffectCards(side, 1);
@@ -876,6 +1022,7 @@ export class GameEngine {
 
       spendEnergy(player, card.cost);
       removeFromHand(player, card);
+      this.recordCardPlayed(side, card);
       this.state.activePhenomena.push({
         card,
         side,
@@ -894,6 +1041,7 @@ export class GameEngine {
     }
     spendEnergy(player, card.cost);
     removeFromHand(player, card);
+    this.recordCardPlayed(side, card);
 
     const hasHaste = hasAbility(card, "haste");
     card.canAttack = hasHaste;
@@ -1294,19 +1442,32 @@ export class GameEngine {
         && creatureSpaceAvailable
         && canPay(computer, card.cost);
     });
-    return cards.sort((left, right) => {
-      const leftCost = ENERGY_KEYS.reduce((total, key) => total + (left.cost[key] || 0), left.cost.generic || 0);
-      const rightCost = ENERGY_KEYS.reduce((total, key) => total + (right.cost[key] || 0), right.cost.generic || 0);
-      const cardValue = (card) => {
-        if (isCreatureCard(card)) return (card.attack || 0) + (card.defense || 0);
-        if (card.type === "Efeito") return 4;
-        if (card.type === "Acessório") return 3;
-        return 2;
-      };
-      const leftValue = cardValue(left) - leftCost;
-      const rightValue = cardValue(right) - rightCost;
-      return rightValue - leftValue;
-    })[0] || null;
+    const player = this.getPlayer("player");
+    const score = (card) => {
+      const cost = ENERGY_KEYS.reduce(
+        (total, key) => total + (card.cost[key] || 0), card.cost.generic || 0);
+      let value;
+      if (isCreatureCard(card)) {
+        value = (card.attack || 0) * 1.4 + (card.defense || 0) - cost;
+        // Invocar cedo e não ficar atrás no campo: a IA não pode só baixar
+        // fontes enquanto o jogador marcha livre.
+        if (computer.creatures.length === 0) value += 7;
+        if (player.creatures.length > computer.creatures.length) value += 4;
+        if (isWall(card) && player.creatures.some((creature) => canAttackInvoker(creature))
+          && !computer.creatures.some((creature) => isWall(creature))) value += 4;
+        if (this.state.turnNumber <= 2) value += Math.max(0, 4 - cost);
+      } else if (hasAbility(card, "draw") || hasAbility(card, "scry")) {
+        value = computer.creatures.length ? 3 : 0.5;
+      } else if (card.type === "Efeito") {
+        value = computer.creatures.length || player.creatures.length ? 4 : 1;
+      } else if (card.type === "Acessório") {
+        value = computer.creatures.length ? 3.5 : 0;
+      } else {
+        value = 2;
+      }
+      return value;
+    };
+    return cards.sort((left, right) => score(right) - score(left))[0] || null;
   }
 
   startComputerCombat() {
@@ -1660,6 +1821,10 @@ export class GameEngine {
         : 0;
       applyDamage(playerCreature, damageToPlayer, playerBonusDefense);
       applyDamage(computerCreature, damageToComputer, computerBonusDefense);
+      if (this.state.stats) {
+        this.state.stats.player.damageDealt += Math.min(playerOverflow, computer.equilibrium);
+        this.state.stats.computer.damageDealt += Math.min(computerOverflow, player.equilibrium);
+      }
       player.equilibrium = Math.max(0, player.equilibrium - computerOverflow);
       computer.equilibrium = Math.max(0, computer.equilibrium - playerOverflow);
       // Cura da mata: recupera Equilíbrio igual ao dano causado.
@@ -1745,7 +1910,9 @@ export class GameEngine {
 
         if (!canAttackInvoker(creature)) return;
         const attack = getAttackValue(creature, [creature.uid], owner.creatures, { isAttacking: true });
+        const dealt = Math.min(attack, target.defender.equilibrium);
         target.defender.equilibrium = Math.max(0, target.defender.equilibrium - attack);
+        if (this.state.stats) this.state.stats[owner.id].damageDealt += dealt;
         if (hasAbility(creature, "lifelink")) owner.equilibrium += attack;
         creature.tapped = !hasAbility(creature, "vigilance");
         creature.canAttack = hasAbility(creature, "vigilance");

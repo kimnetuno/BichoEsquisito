@@ -1668,3 +1668,220 @@ body.reduce-effects *::after {
   .deck-builder-layout { grid-template-columns: 1fr; }
   .deck-summary { position: static; order: -1; }
 }
+
+/* Tela de abertura — menu em cartas, mata à noite com vagalumes (CSS leve) */
+.menu-screen, .info-screen {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(18px, 3vw, 34px);
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(127, 174, 109, 0.25), transparent 55%),
+    linear-gradient(180deg, #0a1710, #101d14 60%, #0a140e);
+  border: 1px solid var(--panel-edge);
+  border-radius: 14px;
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.46), inset 0 0 0 4px rgba(0, 0, 0, 0.24);
+}
+.menu-fireflies {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0.8;
+  background-image:
+    radial-gradient(circle 2px at 8% 18%, #ffe9a8 98%, transparent),
+    radial-gradient(circle 1.6px at 22% 64%, #ffe9a8 98%, transparent),
+    radial-gradient(circle 2.2px at 38% 12%, #fff3c4 98%, transparent),
+    radial-gradient(circle 1.5px at 55% 78%, #ffe9a8 98%, transparent),
+    radial-gradient(circle 2px at 68% 26%, #fff3c4 98%, transparent),
+    radial-gradient(circle 1.6px at 82% 58%, #ffe9a8 98%, transparent),
+    radial-gradient(circle 2.2px at 93% 16%, #fff3c4 98%, transparent),
+    radial-gradient(circle 1.5px at 46% 42%, #ffe9a8 98%, transparent),
+    radial-gradient(circle 1.8px at 14% 88%, #fff3c4 98%, transparent),
+    radial-gradient(circle 1.5px at 76% 90%, #ffe9a8 98%, transparent);
+  animation: fireflies-drift 9s ease-in-out infinite alternate;
+}
+@keyframes fireflies-drift {
+  from { transform: translate3d(0, 0, 0); opacity: 0.55; }
+  to { transform: translate3d(10px, -14px, 0); opacity: 0.95; }
+}
+body.reduce-effects .menu-fireflies { animation: none; opacity: 0.35; }
+.menu-heading { position: relative; text-align: center; margin-bottom: 22px; }
+.menu-heading h2 { margin: 6px 0; color: var(--gold-bright); font-size: clamp(1.7rem, 4vw, 2.5rem); }
+.menu-heading p:last-child { margin: 0 auto; max-width: 560px; color: var(--muted); font-family: Arial, Helvetica, sans-serif; }
+.menu-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 20px);
+}
+.menu-card {
+  display: grid; gap: 8px; align-content: start; text-align: center;
+  padding: 16px 14px 22px; cursor: pointer; color: var(--ink);
+  font: inherit; transition: transform 0.15s ease, filter 0.15s ease;
+}
+.menu-card:hover { transform: translateY(-4px); filter: brightness(1.08); }
+.menu-card:focus-visible { outline: 3px solid #fff0b0; outline-offset: 3px; }
+.menu-art { display: block; border: 2px solid rgba(255, 244, 214, 0.65); border-radius: 9px; overflow: hidden; }
+.menu-art svg { display: block; width: 100%; height: auto; }
+.menu-name { color: #fff6d8; font-size: 1.18rem; font-weight: 700; text-shadow: 0 2px 3px rgba(0,0,0,0.75); }
+.menu-desc {
+  background: rgba(246, 236, 212, 0.94); color: #2a1c0d;
+  border-radius: 8px; padding: 7px 9px;
+  font-family: Arial, Helvetica, sans-serif; font-size: 0.82rem; line-height: 1.4;
+}
+.menu-tag {
+  justify-self: center; padding: 3px 12px; border-radius: 999px;
+  background: rgba(16, 26, 18, 0.85); color: #ffe9a8;
+  font-family: Arial, Helvetica, sans-serif; font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.menu-hint { position: relative; margin: 16px 0 0; text-align: center; color: var(--muted); font-family: Arial, Helvetica, sans-serif; font-size: 0.78rem; }
+@media (max-width: 860px) { .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) {
+  .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .menu-card { padding: 10px 8px 18px; }
+  .menu-name { font-size: 1rem; }
+  .menu-desc { font-size: 0.74rem; }
+}
+.campaign-map svg { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid rgba(255,244,214,0.3); }
+.campaign-steps { display: grid; gap: 8px; padding-left: 22px; font-family: Arial, Helvetica, sans-serif; }
+.info-note { color: var(--muted); font-family: Arial, Helvetica, sans-serif; }
+.options-list { display: grid; gap: 12px; margin-top: 18px; }
+.option-row {
+  display: flex; gap: 14px; align-items: flex-start; cursor: pointer;
+  padding: 14px 16px; border: 1px solid rgba(255,244,214,0.3); border-radius: 12px;
+  background: rgba(16, 26, 18, 0.7); font-family: Arial, Helvetica, sans-serif;
+}
+.option-row input { width: 24px; height: 24px; margin-top: 2px; accent-color: #7fae6d; flex: none; }
+.option-row small { display: block; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+.option-row:focus-within { outline: 3px solid #fff0b0; outline-offset: 2px; }
+.credits-body { display: grid; gap: 12px; margin-top: 18px; font-family: Arial, Helvetica, sans-serif; line-height: 1.55; }
+.credits-body p { margin: 0; }
+body.large-text { font-size: 118%; }
+body.large-text .menu-desc, body.large-text .option-row small { font-size: 0.95rem; }
+
+.menu-name { line-height: 1.15; overflow-wrap: break-word; }
+
+/* Correções do teste com jogador novo (17/12/2026) */
+.site-header { padding: 14px 18px 10px; }
+.site-header h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); }
+.app-shell { margin-top: 14px; }
+.energy-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.energy-meter { gap: 3px 8px; }
+.energy-value { white-space: nowrap; }
+.side-hud-heading h3 { overflow-wrap: anywhere; line-height: 1.15; }
+.message-panel { overflow-wrap: anywhere; white-space: normal; }
+.end-turn { font-size: 1rem; padding: 12px 20px; }
+.end-turn:disabled { opacity: 0.45; cursor: not-allowed; }
+.turn-clock { flex-basis: 100%; text-align: right; color: var(--muted); font-family: Arial, Helvetica, sans-serif; font-size: 0.72rem; }
+.guide-banner {
+  margin-top: 12px; padding: 12px 16px; border-radius: 10px;
+  border: 1px solid rgba(240, 217, 143, 0.55);
+  background: linear-gradient(135deg, rgba(66, 83, 49, 0.55), rgba(16, 26, 18, 0.85));
+  color: #fff3c4; font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.95rem; line-height: 1.5;
+}
+.scry-panel, .victory-panel {
+  margin-top: 12px; padding: 16px; border-radius: 12px;
+  border: 2px solid rgba(240, 217, 143, 0.65);
+  background: linear-gradient(160deg, rgba(66, 83, 49, 0.5), rgba(10, 17, 12, 0.92));
+  font-family: Arial, Helvetica, sans-serif;
+}
+.scry-panel h3, .victory-panel h3 { margin: 0 0 6px; font-family: Georgia, serif; color: var(--gold-bright); }
+.scry-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 12px; }
+.scry-card {
+  display: flex; flex-direction: column; gap: 5px; align-items: stretch;
+  padding: 10px; cursor: pointer; text-align: left; color: #e9e1cb;
+}
+.scry-card:hover, .scry-card:focus-visible { filter: brightness(1.12); transform: translateY(-2px); }
+.scry-choose {
+  margin-top: auto; text-align: center; font-weight: 700; color: #241e11;
+  background: linear-gradient(90deg, #c0a55c, #e0c779); border-radius: 5px; padding: 6px;
+}
+.victory-panel { text-align: center; }
+.victory-fireflies { color: #ffe9a8; letter-spacing: 0.6em; animation: fireflies-drift 3s ease-in-out infinite alternate; }
+.victory-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px; margin: 16px 0; text-align: center;
+}
+.victory-stat { padding: 10px; border: 1px solid rgba(255,244,214,0.3); border-radius: 10px; background: rgba(0,0,0,0.25); }
+.victory-stat dt { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.victory-stat dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; color: #fff3c4; }
+.victory-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.action-card-reason {
+  padding: 6px 8px; border-radius: 6px; font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.7rem; font-weight: 700; line-height: 1.35;
+  color: #ffd9a8; background: rgba(94, 36, 21, 0.55);
+  border: 1px solid rgba(255, 217, 168, 0.4);
+}
+/* Arte da mão inteira, sem faixa cortada */
+.action-card-art { min-height: 0; aspect-ratio: 4 / 3; }
+.action-card-img { height: 100%; object-fit: contain; }
+/* Campo e mão juntos: campo com altura limitada e mão fixa embaixo */
+.duel-board { width: min(100%, calc(54vh * 1120 / 500)); margin-inline: auto; }
+.hand-panel {
+  position: sticky; bottom: 0; z-index: 6; margin-top: 12px;
+  padding: 10px 12px 12px; border-radius: 12px 12px 0 0;
+  background: linear-gradient(180deg, rgba(24, 37, 28, 0.96), rgba(13, 20, 15, 0.98));
+  border: 1px solid var(--panel-edge); border-bottom: 0;
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+}
+.hand-row {
+  grid-template-columns: none; grid-auto-flow: column;
+  grid-auto-columns: minmax(168px, 1fr);
+  overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin;
+}
+.hand-header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; justify-content: space-between; }
+/* Duelo: botão de começar sempre visível */
+.duel-start-bar {
+  position: sticky; bottom: 0; z-index: 5; margin-top: 16px;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  padding: 12px; border-radius: 12px 12px 0 0;
+  background: linear-gradient(180deg, rgba(24, 37, 28, 0.97), rgba(13, 20, 15, 0.99));
+  border: 1px solid var(--panel-edge); border-bottom: 0;
+}
+.duel-invoker-info { margin: 0; color: #e6dcbf; font-family: Arial, Helvetica, sans-serif; font-size: 0.88rem; line-height: 1.45; }
+@media (max-width: 640px) {
+  .duel-board { width: 100%; }
+  .hand-row { grid-auto-columns: 156px; }
+  .energy-list { grid-template-columns: 1fr 1fr; }
+  .energy-name { font-size: 0.58rem; }
+  .energy-value { font-size: 0.66rem; }
+  .end-turn { width: 100%; }
+  .turn-clock { text-align: center; }
+  .scry-cards { grid-template-columns: 1fr; }
+}
+
+/* Abertura: vinheta Nózis Cia + cinematic, depois menu */
+.intro-screen {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.intro-screen[hidden] { display: none; }
+.intro-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.intro-controls {
+  position: absolute;
+  bottom: 28px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.intro-controls button {
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 12px 26px;
+  border-radius: 999px;
+  border: 1px solid #d7b96b;
+  background: rgba(17, 26, 20, 0.85);
+  color: #f3ead2;
+  cursor: pointer;
+}
+.intro-controls button:hover { background: rgba(30, 86, 49, 0.9); }

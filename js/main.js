@@ -23,6 +23,10 @@ import {
 import { BattleScene } from "./battleScene.js";
 
 const startScreen = document.querySelector("#start-screen");
+const classicScreen = document.querySelector("#classic-screen");
+const campaignScreen = document.querySelector("#campaign-screen");
+const optionsScreen = document.querySelector("#options-screen");
+const creditsScreen = document.querySelector("#credits-screen");
 const collectionScreen = document.querySelector("#collection-screen");
 const gameScreen = document.querySelector("#game-screen");
 const collectionGrid = document.querySelector("#collection-grid");
@@ -46,8 +50,18 @@ let collectionCards = [];
 let collectionCardIndex = -1;
 let collectionCardInvoker = null;
 
+// Tela de abertura: mostra uma tela por vez e esconde as demais.
+function showMenuScreen(screen) {
+  [startScreen, classicScreen, campaignScreen, optionsScreen, creditsScreen,
+    collectionScreen, gameScreen,
+    document.querySelector("#duel-screen"),
+    document.querySelector("#deck-builder-screen")]
+    .forEach((candidate) => { if (candidate) candidate.hidden = candidate !== screen; });
+  window.scrollTo({ top: 0 });
+}
+
 function playFeedbackTone(kind) {
-  if (document.body.classList.contains("reduce-effects")) return;
+  if (document.body.classList.contains("sound-off")) return;
   const AudioContextType = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextType) return;
   audioContext ||= new AudioContextType();
@@ -366,6 +380,8 @@ function renderHand(player, state) {
     state.pendingTargetCardId,
     state.pendingDrawCard ? state.pendingDrawCard.uid : "",
     state.selectedCreatureId,
+    player.creatures.length,
+    state.pendingScry ? state.pendingScry.cards.map((card) => card.uid).join(",") : "",
     state.phase,
     state.activeSide,
     state.paused,
@@ -403,14 +419,15 @@ function renderHand(player, state) {
     button.type = "button";
     applyBiomeFrame(button, card);
     button.dataset.cardUid = card.uid;
+    const playReason = choosingDiscard ? null : engine.canPlayReason(card.uid);
     button.disabled = choosingDiscard
       ? state.paused || state.ended
-      : !engine.canPlayCard(card.uid);
+      : Boolean(playReason);
     button.setAttribute(
       "aria-label",
       choosingDiscard
         ? `${card.name}. Descartar para receber ${state.pendingDrawCard.name}.`
-        : `${card.name}. ${cardType(card)}. Biomas: ${biomeDescription(card.biomes)}. ${cardCost(card)}.`
+        : `${card.name}. ${cardType(card)}. Biomas: ${biomeDescription(card.biomes)}. ${cardCost(card)}.${playReason ? ` ${playReason}` : ""}`
     );
     const art = createElement("span", "action-card-art");
     if (card.image) {
@@ -444,6 +461,10 @@ function renderHand(player, state) {
     ];
     if (card.type === "Criatura" || card.type === "Muralha") {
       parts.push(createElement("span", "action-card-stats", `⚔ ${card.attack} · 🛡 ${card.defense}`));
+    }
+    if (playReason) {
+      parts.push(createElement("span", "action-card-reason", playReason));
+      button.title = playReason;
     }
       if (card.guide && FOLKLORE_GUIDES[card.guide]) {
         parts.push(createElement(
@@ -529,7 +550,9 @@ function phaseDescription(state) {
     draw: "Fase de compra",
     energy: "Fase de Energia — recursos renovados para este turno",
     main: state.activeSide === "player"
-      ? "Sua vez — o turno avança automaticamente após um período sem ações"
+      ? state.tutorial
+        ? "Sua vez — sem relógio; toque em Encerrar turno quando terminar"
+        : "Sua vez — toque em Encerrar turno quando terminar"
       : "Turno do computador",
     attackers: "Combate — dê ordens de redirecionamento",
     "cpu-blocking": "As criaturas avançam em tempo real",
@@ -598,6 +621,10 @@ function render(state) {
     playFeedbackTone(state.message.startsWith("Você venceu") || state.message.startsWith("Empate")
       ? "victory"
       : "defeat");
+    try {
+      const played = Number(window.localStorage.getItem("bicho-partidas-jogadas") || 0);
+      window.localStorage.setItem("bicho-partidas-jogadas", String(played + 1));
+    } catch { /* sem armazenamento, o tutorial pode repetir */ }
   }
   lastEndedKey = endedKey;
   document.querySelector("#player-life").textContent = player.equilibrium;
@@ -634,6 +661,11 @@ function render(state) {
   pauseButton.textContent = state.paused ? "Retomar partida" : "Pausar";
   pauseButton.disabled = state.ended;
 
+  renderTurnControls(state);
+  renderGuide(state);
+  renderScry(state);
+  renderVictory(state);
+
   const historyKey = state.history.join("|");
   if (historyKey !== lastHistoryKey) {
     lastHistoryKey = historyKey;
@@ -641,6 +673,127 @@ function render(state) {
     history.replaceChildren();
     state.history.forEach((event) => history.append(createElement("li", "", event)));
   }
+}
+
+function renderTurnControls(state) {
+  const endTurnButton = document.querySelector("#end-turn");
+  const clock = document.querySelector("#turn-clock");
+  if (!endTurnButton) return;
+  const canEnd = !state.ended && !state.paused && state.activeSide === "player"
+    && ["main", "second-main"].includes(state.phase)
+    && !state.pendingScry && !state.pendingDrawCard;
+  endTurnButton.disabled = !canEnd;
+  if (clock) {
+    if (state.tutorial && state.activeSide === "player" && !state.ended) {
+      clock.textContent = "Primeira partida: sem relógio 🌿";
+    } else if (state.turnDeadlineAt && state.activeSide === "player"
+      && state.phase === "main" && !state.paused && !state.ended) {
+      const seconds = Math.max(0, Math.ceil((state.turnDeadlineAt - Date.now()) / 1000));
+      clock.textContent = `Avanço automático em ${seconds}s sem ações`;
+    } else {
+      clock.textContent = "";
+    }
+  }
+}
+
+function renderGuide(state) {
+  const banner = document.querySelector("#guide-banner");
+  if (!banner) return;
+  let text = "";
+  if (state.tutorial && !state.ended) {
+    if (state.turnNumber <= 1 && state.activeSide === "player") {
+      text = "🌱 Primeira partida, sem pressa. 1) Baixe uma fonte de Energia. "
+        + "2) Invoque um bicho — ele marcha sozinho pela trilha, sem você clicar para atacar. "
+        + "3) Toque em Encerrar turno.";
+    } else if (state.turnNumber === 2 && state.activeSide === "player") {
+      text = "🛡️ Para defender: selecione um bicho seu desvirado e clique numa criatura rival. "
+        + "Ele muda de rota para interceptá-la e o confronto se resolve na virada do turno.";
+    } else if (state.activeSide === "computer") {
+      text = "👀 Turno do rival: os bichos dele também marcham sozinhos. "
+        + "Quando ele atacar, você poderá ordenar bloqueios.";
+    } else if (state.phase === "blockers") {
+      text = "🛡️ Hora de bloquear: clique numa criatura rival e depois num bicho seu desvirado.";
+    }
+  }
+  banner.hidden = !text;
+  if (text && banner.textContent !== text) banner.textContent = text;
+}
+
+let lastScryKey = "";
+function renderScry(state) {
+  const panel = document.querySelector("#scry-panel");
+  const cardsBox = document.querySelector("#scry-cards");
+  if (!panel || !cardsBox) return;
+  const pending = state.pendingScry;
+  panel.hidden = !pending;
+  const key = pending ? pending.cards.map((card) => card.uid).join(",") : "";
+  if (key === lastScryKey) return;
+  lastScryKey = key;
+  cardsBox.replaceChildren();
+  if (!pending) return;
+  pending.cards.forEach((card, index) => {
+    const button = createElement("button", "scry-card");
+    button.type = "button";
+    applyBiomeFrame(button, card);
+    button.dataset.scryUid = card.uid;
+    const art = createElement("span", "action-card-art");
+    if (card.image) {
+      const image = createElement("img", "action-card-img");
+      image.src = card.image;
+      image.alt = card.name;
+      image.loading = "lazy";
+      image.addEventListener("error", () => { art.textContent = card.emoji || "✦"; });
+      art.append(image);
+    } else {
+      art.textContent = card.emoji || "✦";
+    }
+    button.append(
+      art,
+      createElement("span", "action-card-name", card.name),
+      createElement("span", "action-card-type", cardType(card)),
+      createElement("span", "action-card-cost", cardCost(card)),
+      createElement("span", "action-card-description", card.description),
+      createElement("span", "scry-choose", index === 0 ? "Comprar esta (topo)" : "Comprar esta")
+    );
+    if (card.type === "Criatura" || card.type === "Muralha") {
+      button.append(createElement("span", "action-card-stats", `⚔ ${card.attack} · 🛡 ${card.defense}`));
+    }
+    cardsBox.append(button);
+  });
+}
+
+function renderVictory(state) {
+  const panel = document.querySelector("#victory-panel");
+  if (!panel) return;
+  panel.hidden = !state.ended;
+  if (!state.ended) return;
+  const player = state.players.player;
+  const computer = state.players.computer;
+  const won = state.message.startsWith("Você venceu");
+  const draw = state.message.startsWith("Empate");
+  document.querySelector("#victory-title").textContent = draw
+    ? "🤝 Empate na mata!"
+    : won ? "🏆 Você venceu! A floresta agradece." : "🌧️ O rival levou esta.";
+  document.querySelector("#victory-subtitle").textContent = state.message;
+  const stats = state.stats || { player: {}, computer: {} };
+  const rows = [
+    ["Turnos jogados", state.turnNumber],
+    ["Equilíbrio final", `Você ${player.equilibrium} × ${computer.equilibrium} ${computer.invoker.name}`],
+    ["Cartas jogadas", `Você ${stats.player.cardsPlayed || 0} × ${stats.computer.cardsPlayed || 0} rival`],
+    ["Bichos invocados", `Você ${stats.player.creaturesSummoned || 0} × ${stats.computer.creaturesSummoned || 0} rival`],
+    ["Dano ao Equilíbrio rival", stats.player.damageDealt || 0],
+    ["Dano que você sofreu", stats.computer.damageDealt || 0]
+  ];
+  const list = document.querySelector("#victory-stats");
+  list.replaceChildren();
+  rows.forEach(([label, value]) => {
+    const item = createElement("div", "victory-stat");
+    item.append(
+      createElement("dt", "", label),
+      createElement("dd", "", String(value))
+    );
+    list.append(item);
+  });
 }
 
 function createBattleScene() {
@@ -669,31 +822,50 @@ let lastGameOptions = null;
 function startGame(options = null) {
   lastHandKey = "";
   lastHistoryKey = "";
-  startScreen.hidden = true;
-  collectionScreen.hidden = true;
-  document.querySelector("#duel-screen").hidden = true;
-  document.querySelector("#deck-builder-screen").hidden = true;
+  [startScreen, classicScreen, campaignScreen, optionsScreen, creditsScreen,
+    collectionScreen, document.querySelector("#duel-screen"),
+    document.querySelector("#deck-builder-screen")]
+    .forEach((screen) => { if (screen) screen.hidden = true; });
   gameScreen.hidden = false;
   const gameOptions = options || {
     playerInvoker: document.querySelector("#player-invoker")?.value || null
   };
   lastGameOptions = gameOptions;
-  engine.startGame(gameOptions);
+  let matchesPlayed = 0;
+  try {
+    matchesPlayed = Number(window.localStorage.getItem("bicho-partidas-jogadas") || 0);
+  } catch { matchesPlayed = 0; }
+  engine.startGame({ ...gameOptions, tutorial: matchesPlayed < 1 });
   createBattleScene();
 }
 
 document.querySelector("#start-game").addEventListener("click", () => startGame());
-document.querySelector("#new-game").addEventListener("click", () => startGame(lastGameOptions));
+function confirmLeaveMatch(actionLabel) {
+  if (!engine.state || engine.state.ended) return true;
+  return window.confirm(`A partida ainda não terminou. ${actionLabel} mesmo assim?`);
+}
+document.querySelector("#new-game").addEventListener("click", () => {
+  if (confirmLeaveMatch("Começar uma nova batalha")) startGame(lastGameOptions);
+});
+document.querySelector("#back-to-menu").addEventListener("click", () => {
+  if (!confirmLeaveMatch("Voltar ao menu")) return;
+  engine.cancelScheduledActions();
+  showMenuScreen(startScreen);
+});
+document.querySelector("#victory-rematch").addEventListener("click", () => startGame(lastGameOptions));
+document.querySelector("#victory-menu").addEventListener("click", () => showMenuScreen(startScreen));
+document.querySelector("#end-turn").addEventListener("click", () => engine.endTurn());
+document.querySelector("#scry-cards").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-scry-uid]");
+  if (button) engine.resolveScry(button.dataset.scryUid);
+});
 document.querySelector("#open-collection").addEventListener("click", () => {
-  startScreen.hidden = true;
-  gameScreen.hidden = true;
-  collectionScreen.hidden = false;
+  showMenuScreen(collectionScreen);
   renderCollection();
   collectionSearch.focus();
 });
 document.querySelector("#back-to-start").addEventListener("click", () => {
-  collectionScreen.hidden = true;
-  startScreen.hidden = false;
+  showMenuScreen(startScreen);
   document.querySelector("#open-collection")?.focus();
 });
 collectionSearch.addEventListener("input", renderCollection);
@@ -750,26 +922,54 @@ document.querySelector("#next-collection-card")?.addEventListener("click", () =>
 pauseButton.addEventListener("click", () => engine.togglePause());
 
 const effectsButton = document.querySelector("#toggle-effects");
-let reduceEffects = false;
+const preferences = { sound: true, reduceEffects: false, largeText: false };
 try {
-  reduceEffects = window.localStorage.getItem("bicho-effects") === "reduced";
+  preferences.sound = window.localStorage.getItem("bicho-sound") !== "off";
+  preferences.reduceEffects = window.localStorage.getItem("bicho-effects") === "reduced";
+  preferences.largeText = window.localStorage.getItem("bicho-large-text") === "on";
 } catch {
-  reduceEffects = false;
+  // Defaults stay active for the current page without storage.
 }
-document.body.classList.toggle("reduce-effects", reduceEffects);
-effectsButton.setAttribute("aria-pressed", String(reduceEffects));
-effectsButton.textContent = reduceEffects ? "Efeitos: reduzidos" : "Efeitos: completos";
-
-effectsButton.addEventListener("click", () => {
-  reduceEffects = !reduceEffects;
-  document.body.classList.toggle("reduce-effects", reduceEffects);
-  effectsButton.setAttribute("aria-pressed", String(reduceEffects));
-  effectsButton.textContent = reduceEffects ? "Efeitos: reduzidos" : "Efeitos: completos";
+function storePreference(key, value) {
   try {
-    window.localStorage.setItem("bicho-effects", reduceEffects ? "reduced" : "full");
+    window.localStorage.setItem(key, value);
   } catch {
     // The preference can remain active for the current page without storage.
   }
+}
+function applyPreferences() {
+  document.body.classList.toggle("sound-off", !preferences.sound);
+  document.body.classList.toggle("reduce-effects", preferences.reduceEffects);
+  document.body.classList.toggle("large-text", preferences.largeText);
+  effectsButton.setAttribute("aria-pressed", String(preferences.reduceEffects));
+  effectsButton.textContent = preferences.reduceEffects ? "Efeitos: reduzidos" : "Efeitos: completos";
+  const soundBox = document.querySelector("#option-sound");
+  const effectsBox = document.querySelector("#option-reduce-effects");
+  const textBox = document.querySelector("#option-large-text");
+  if (soundBox) soundBox.checked = preferences.sound;
+  if (effectsBox) effectsBox.checked = preferences.reduceEffects;
+  if (textBox) textBox.checked = preferences.largeText;
+}
+applyPreferences();
+
+effectsButton.addEventListener("click", () => {
+  preferences.reduceEffects = !preferences.reduceEffects;
+  storePreference("bicho-effects", preferences.reduceEffects ? "reduced" : "full");
+  applyPreferences();
+});
+
+[["#option-sound", "sound", "bicho-sound", (on) => (on ? "on" : "off"), "Som"],
+ ["#option-reduce-effects", "reduceEffects", "bicho-effects", (on) => (on ? "reduced" : "full"), "Efeitos reduzidos"],
+ ["#option-large-text", "largeText", "bicho-large-text", (on) => (on ? "on" : "off"), "Texto maior"]
+].forEach(([selector, key, storageKey, encode, label]) => {
+  document.querySelector(selector)?.addEventListener("change", (event) => {
+    preferences[key] = event.target.checked;
+    storePreference(storageKey, encode(event.target.checked));
+    applyPreferences();
+    const message = document.querySelector("#options-message");
+    if (message) message.textContent = `${label}: ${event.target.checked ? "ligado" : "desligado"}. Salvo neste navegador.`;
+    if (key === "sound" && event.target.checked) playFeedbackTone("spark");
+  });
 });
 
 const fieldCardDialog = document.querySelector("#field-card-dialog");
@@ -884,6 +1084,7 @@ function selectedDeck(select) {
 function deckInfoText(deck) {
   const validation = validateDeck(deck.cards);
   const parts = [
+    deck.description || "Baralho montado por você, do seu jeito.",
     `${validation.size} cartas`,
     `${validation.energyCount} Energias`
   ];
@@ -906,6 +1107,10 @@ function refreshDuelScreen() {
     fillDeckSelect(playerDeck, playerDeck.value);
     fillDeckSelect(computerDeck, computerDeck.value);
   }
+  document.querySelector("#duel-player-invoker-info").textContent =
+    INVOKERS[playerInvoker.value]?.description || "";
+  document.querySelector("#duel-computer-invoker-info").textContent =
+    INVOKERS[computerInvoker.value]?.description || "";
   document.querySelector("#duel-player-deck-info").textContent =
     deckInfoText(selectedDeck(playerDeck));
   document.querySelector("#duel-computer-deck-info").textContent =
@@ -915,8 +1120,7 @@ function refreshDuelScreen() {
 }
 
 function showOnlyScreen(screen) {
-  [startScreen, collectionScreen, duelScreen, builderScreen, gameScreen]
-    .forEach((candidate) => { candidate.hidden = candidate !== screen; });
+  showMenuScreen(screen);
 }
 
 document.querySelector("#open-duel").addEventListener("click", () => {
@@ -1118,6 +1322,44 @@ document.querySelector("#save-deck").addEventListener("click", () => {
   refreshDuelScreen();
   document.querySelector("#duel-message").textContent =
     `Baralho “${name}” salvo e selecionado. Bom duelo!`;
+});
+
+// Menu principal (tela de abertura)
+[["#open-classic", classicScreen, "#start-game"],
+ ["#open-campaign", campaignScreen, "#back-from-campaign"],
+ ["#open-options", optionsScreen, "#back-from-options"],
+ ["#open-credits", creditsScreen, "#back-from-credits"]
+].forEach(([selector, screen, focusSelector]) => {
+  document.querySelector(selector)?.addEventListener("click", () => {
+    showMenuScreen(screen);
+    document.querySelector(focusSelector)?.focus();
+  });
+});
+[["#back-from-classic", "#open-classic"],
+ ["#back-from-campaign", "#open-campaign"],
+ ["#back-from-options", "#open-options"],
+ ["#back-from-credits", "#open-credits"]
+].forEach(([selector, focusSelector]) => {
+  document.querySelector(selector)?.addEventListener("click", () => {
+    showMenuScreen(startScreen);
+    document.querySelector(focusSelector)?.focus();
+  });
+});
+document.querySelector(".menu-grid")?.addEventListener("keydown", (event) => {
+  const cards = [...document.querySelectorAll(".menu-card")];
+  const index = cards.indexOf(document.activeElement);
+  if (index < 0) return;
+  const columns = Math.max(1, getComputedStyle(document.querySelector(".menu-grid"))
+    .gridTemplateColumns.split(" ").filter(Boolean).length);
+  const moves = {
+    ArrowRight: index + 1, ArrowLeft: index - 1,
+    ArrowDown: index + columns, ArrowUp: index - columns,
+    Home: 0, End: cards.length - 1
+  };
+  if (event.key in moves) {
+    event.preventDefault();
+    cards[Math.min(cards.length - 1, Math.max(0, moves[event.key]))]?.focus();
+  }
 });
 
 if (window.location.protocol === "file:") {

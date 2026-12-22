@@ -1,10 +1,10 @@
-# BichoEsquisito
+# Bicho Esquisito
 
-Jogo de cartas tipo Magic.
+**Jogar agora:** https://muse.ai/s/bicho-esquisito-cxs6xb8xwb7dxxw/U_5LGzxLdHSghqr3S6KmCh7zuJqoPXcjRj6zycrYP_g
 
-Protetores da Floresta é um jogo de estratégia em navegador inspirado na fauna, nos biomas e nas lendas brasileiras, com regras e ritmo híbrido de turnos + combate em tempo real inspirados em *Magic: The Gathering* (PS1).
+Bicho Esquisito é um jogo de estratégia em navegador inspirado na fauna, nos biomas e nas lendas brasileiras, com regras e ritmo híbrido de turnos + combate em tempo real inspirados em *Magic: The Gathering* (PS1).
 
-> **Estado atual:** protótipo jogável local em desenvolvimento (ver [ROADMAP.md](ROADMAP.md)).
+> **Estado atual:** protótipo jogável no navegador, com abertura integrada (vinheta da Nózis Cia + cinematic narrado com legenda), Batalha clássica, modo Duelo com montador de deck, Arquivo da Floresta com as 200 cartas ilustradas e suíte com 89/89 testes passando (`npm test`). Ver [ROADMAP.md](ROADMAP.md).
 
 ## Requisitos
 
@@ -48,12 +48,14 @@ npm ci
 ├── css/
 │   └── style.css            # Estilos da interface, cartas na mão e coleção
 ├── imagens/                 # Ilustrações das cartas (.webp/.png)
+├── video/                   # Vinheta da Nózis Cia e cinematic de abertura
 ├── js/
 │   ├── main.js              # Controlador da UI DOM e integração com o Phaser
 │   ├── battleScene.js       # Cena Phaser (arena, movimento, linhas de ordem, retratos)
 │   ├── gameEngine.js        # Motor principal da partida (turnos + tempo real)
 │   ├── energy.js            # Cálculo e gasto de Energia por bioma e genérica
 │   ├── cards.js             # Catálogo normalizado, validador e baralho inicial
+│   ├── deck.js              # Baralhos prontos e regras do montador de deck
 │   ├── realtimeEngine.js    # Protótipo alternativo 100% em tempo real
 │   └── worldMap.js          # Rascunho técnico do mapa de campanha por biomas
 └── tests/
@@ -92,8 +94,9 @@ azul para Pantanal, preta para Caatinga, vermelha para Cerrado, verde para Amaz�
 multicor para Pampa. Ela é apenas visual; os custos de Energia continuam definidos por
 bioma, e Energia Natural continua sendo o custo genérico. A coleção pode ser explorada
 pela tela inicial, com busca por nome, espécie ou texto e filtros por tipo e bioma.
-O baralho inicial permanece com 41 cartas; ainda não há um construtor de baralhos para
-selecionar as cartas adicionais.
+O baralho inicial permanece com 41 cartas. No modo Duelo há um montador de deck
+com busca, filtros, limite de cópias e curva de custo, além de 7 baralhos prontos
+de 40 cartas, um por invocador, salvos no navegador.
 
 A partida inclui feedback visual e sonoro para compra, invocação, dano, bloqueio,
 fenômenos e fim da batalha. O botão **Efeitos: completos** alterna o modo reduzido,

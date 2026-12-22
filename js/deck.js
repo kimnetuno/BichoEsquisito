@@ -140,6 +140,7 @@ export const PRESET_DECKS = Object.entries(INVOKERS).map(([invokerId, invoker], 
   return {
     id: `pronto-${invokerId}`,
     name: `${invoker.name} — ${BIOMES[invoker.biome].label}`,
+    description: invoker.description || "",
     invokerId,
     biome: invoker.biome,
     cards,
