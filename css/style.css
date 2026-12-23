@@ -1885,3 +1885,422 @@ body.large-text .menu-desc, body.large-text .option-row small { font-size: 0.95r
   cursor: pointer;
 }
 .intro-controls button:hover { background: rgba(30, 86, 49, 0.9); }
+
+/* ===== Tela de batalha nova (porte do OpenCode, corrigida) =====
+   Lateral estreita + campo protagonista + mão em gaveta.
+   Celular: faixa compacta no topo, campo na primeira tela,
+   comandos no polegar embaixo. Sem corte horizontal. */
+body.in-battle .site-header,
+body.in-battle .site-footer,
+body.in-battle .battle-fiction-note { display: none !important; }
+body.in-battle .app-shell { width: 100%; max-width: none; margin: 0; }
+body.in-battle .game-screen {
+  height: 100dvh;
+  padding: 8px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.battle-shell {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.battle-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  padding: 10px;
+  overflow-y: auto;
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 86, 46, 0.14) 0 18px, rgba(70, 48, 26, 0.16) 18px 36px),
+    linear-gradient(180deg, #2c2317, #17130e);
+  border: 2px solid #8a6a3f;
+  border-radius: 8px;
+}
+.battle-sidebar-top { padding-bottom: 6px; border-bottom: 1px solid rgba(215, 185, 107, 0.25); }
+.battle-kicker { font-size: 0.6rem; letter-spacing: 0.22em; }
+.battle-title { margin: 3px 0 5px; color: #f0deb0; font-size: 1.22rem; line-height: 1.1; }
+.battle-turn-display { justify-items: start; min-width: 0; text-align: left; gap: 2px; }
+.battle-turn-display .turn-label { font-size: 0.98rem; }
+.battle-turn-display .phase-label { font-size: 0.72rem; line-height: 1.35; }
+.battle-turn-display .turn-clock { text-align: left; }
+.side-hud-compact { padding: 9px 10px; }
+.side-hud-compact .side-hud-heading h3 { font-size: 0.98rem; }
+.side-hud-compact .life-total { font-size: 1.35rem; }
+.battle-commands { display: flex; flex-direction: column; gap: 7px; margin-top: auto; padding-top: 4px; }
+.battle-command-btn { width: 100%; min-height: 46px; padding: 10px; font-size: 0.92rem; }
+.battle-creature-actions { margin-top: 0; }
+.battle-creature-actions .creature-action { width: 100%; min-height: 42px; }
+.battle-utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.battle-utility-row .button { min-height: 40px; padding: 7px 4px; font-size: 0.7rem; }
+.battle-history { margin-top: 0; padding: 8px 10px; font-size: 0.72rem; }
+.battle-history summary { min-height: 28px; align-items: center; }
+.battle-history ol { max-height: 130px; }
+
+.battle-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 86, 46, 0.16) 0 22px, rgba(70, 48, 26, 0.18) 22px 44px),
+    linear-gradient(180deg, #261e14, #17130d);
+  border: 2px solid #7a5a35;
+  border-radius: 8px;
+}
+/* O campo ocupa o palco inteiro; o canvas encaixa sem distorcer e
+   as sobras têm a cor da clareira, sem faixa vazia escura. */
+.battle-stage .duel-board {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  aspect-ratio: auto;
+  background: #6f8a5f;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px rgba(232, 210, 140, 0.35), inset 0 0 70px rgba(40, 60, 30, 0.35);
+}
+.battle-message {
+  position: absolute;
+  z-index: 20;
+  top: 10px;
+  left: 50%;
+  width: max-content;
+  max-width: min(760px, calc(100% - 24px));
+  min-height: 0;
+  padding: 7px 14px;
+  background: rgba(34, 26, 16, 0.86);
+  border-color: rgba(215, 185, 107, 0.4);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.battle-stage .battlefield-help {
+  top: auto;
+  bottom: 10px;
+  left: 10px;
+  max-width: calc(100% - 200px);
+  transform: none;
+  text-align: left;
+}
+.battle-stage .active-phenomena {
+  position: absolute;
+  z-index: 20;
+  top: 58px;
+  left: 10px;
+  margin: 0;
+}
+.battle-stage .guide-banner {
+  position: absolute;
+  z-index: 40;
+  top: 58px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  transform: translateX(-50%);
+}
+.battle-stage .scry-panel,
+.battle-stage .victory-panel {
+  position: absolute;
+  z-index: 45;
+  top: 50%;
+  left: 50%;
+  width: min(680px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  margin: 0;
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+}
+.hand-tab {
+  position: absolute;
+  z-index: 25;
+  right: 12px;
+  bottom: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  color: #f4e6c2;
+  background: linear-gradient(180deg, #7a5a32, #4a341b);
+  border: 1px solid #d7b96b;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hand-tab:hover { filter: brightness(1.12); }
+
+/* Mão como gaveta de papel sobre a parte de baixo do campo */
+.hand-drawer {
+  position: absolute;
+  z-index: 30;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  max-height: min(48dvh, 370px);
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  color: #2e2618;
+  background: linear-gradient(180deg, rgba(248, 240, 220, 0.98), rgba(232, 218, 186, 0.98));
+  border: 2px solid #8a6a3f;
+  border-radius: 8px;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(100% + 20px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.24s ease, opacity 0.2s ease, visibility 0.24s;
+}
+.hand-drawer.is-open {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.hand-drawer .panel-kicker { color: #6a5630; }
+.hand-drawer .hand-header { align-items: flex-start; margin-bottom: 8px; }
+.hand-drawer .hand-header h2 { color: #3a2a14; font-size: 1.05rem; }
+.hand-drawer .hand-hint { margin: 2px 0 0; color: #5a4a32; font-family: Arial, Helvetica, sans-serif; font-size: 0.74rem; }
+.hand-drawer .count-badge { background: rgba(90, 60, 30, 0.16); color: #4a3518; }
+.hand-drawer .draw-notice { color: #6a2e12; background: rgba(180, 90, 40, 0.12); border-color: rgba(140, 60, 30, 0.35); }
+.hand-drawer .hand-row {
+  grid-auto-columns: 158px;
+  gap: 9px;
+  padding-bottom: 4px;
+}
+.hand-drawer .action-card { min-height: 0; padding: 8px; gap: 4px; }
+.hand-drawer .action-card-name { font-size: 0.8rem; }
+.hand-drawer .action-card-description {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.64rem;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+body.reduce-effects .hand-drawer { transition: none; }
+
+/* Celular e telas estreitas: faixa compacta, campo primeiro,
+   comandos embaixo no alcance do polegar. */
+@media (max-width: 980px) {
+  body.in-battle .game-screen { padding: 6px; }
+  .battle-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "top top"
+      "rival player"
+      "stage stage"
+      "history history"
+      "commands commands";
+    gap: 6px;
+  }
+  .battle-sidebar { display: contents; }
+  .battle-sidebar-top {
+    grid-area: top;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 2px 4px 4px;
+  }
+  .battle-kicker { display: none; }
+  .battle-title { margin: 0; font-size: 1rem; white-space: nowrap; }
+  .battle-turn-display { flex: 1 1 180px; min-width: 0; }
+  .battle-turn-display .turn-label { font-size: 0.86rem; }
+  .battle-turn-display .phase-label { font-size: 0.66rem; }
+  .battle-sidebar .opponent-hud { grid-area: rival; }
+  .battle-sidebar .player-hud { grid-area: player; }
+  .side-hud-compact { min-width: 0; padding: 6px 8px; }
+  .side-hud-compact .side-label { font-size: 0.56rem; }
+  .side-hud-compact .side-hud-heading h3 {
+    max-width: 22vw;
+    overflow: hidden;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .side-hud-compact .life-total { gap: 4px; font-size: 1.12rem; }
+  .side-hud-compact .life-total small { font-size: 0.54rem; }
+  .side-hud-compact .side-meta { margin-top: 2px; font-size: 0.6rem; }
+  .side-hud-compact .energy-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin-top: 5px;
+  }
+  .side-hud-compact .energy-meter { gap: 1px 3px; padding: 2px 4px; }
+  .side-hud-compact .energy-name { font-size: 0.52rem; }
+  .side-hud-compact .energy-value { font-size: 0.58rem; }
+  .side-hud-compact .source-heading,
+  .side-hud-compact .source-list { display: none; }
+  .battle-stage { grid-area: stage; }
+  .battle-message {
+    position: static;
+    width: auto;
+    max-width: none;
+    margin: 6px 6px 0;
+    padding: 6px 9px;
+    font-size: 0.76rem;
+    transform: none;
+  }
+  .battle-stage .duel-board { flex: 0 0 auto; aspect-ratio: 1120 / 500; margin-top: 6px; }
+  .battle-stage .battlefield-help {
+    position: static;
+    max-width: none;
+    margin: 6px;
+    font-size: 0.64rem;
+    text-align: center;
+  }
+  .battle-stage .active-phenomena { position: static; margin: 0 6px 6px; }
+  .battle-stage .guide-banner { top: 6px; }
+  .hand-tab { right: 8px; bottom: 8px; min-height: 44px; padding: 9px 12px; font-size: 0.78rem; }
+  /* No celular a gaveta entra no fluxo, abaixo do campo,
+     sem esconder o campo nem cortar as cartas. */
+  .hand-drawer {
+    position: static;
+    display: none;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 46dvh;
+    margin: auto 6px 6px;
+    padding: 8px;
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: none;
+  }
+  .hand-drawer.is-open { display: block; }
+  .battle-stage.hand-open .battlefield-help { display: none; }
+  .hand-drawer .hand-hint { display: none; }
+  .hand-drawer .hand-header h2 { font-size: 0.95rem; }
+  .hand-drawer .hand-row { grid-auto-columns: 134px; gap: 8px; }
+  .battle-history { grid-area: history; padding: 4px 10px; }
+  .battle-history summary { min-height: 32px; }
+  .battle-commands {
+    grid-area: commands;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  .battle-command-btn { min-height: 50px; font-size: 0.95rem; }
+  #swap-opening-hand, .battle-creature-actions { grid-column: 1 / -1; }
+  .battle-utility-row {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .battle-utility-row .button {
+    min-height: 44px;
+    padding: 5px 2px;
+    font-size: 0.6rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Ajustes após conferir os prints: canvas sem distorção,
+   lateral cabendo na altura e celular com gaveta legível. */
+.battle-stage .duel-board {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 50%, rgba(170, 195, 138, 0.55), rgba(111, 138, 95, 0.9) 75%),
+    #6f8a5f;
+}
+.battle-stage .duel-board canvas {
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
+  max-height: 100%;
+}
+.battle-stage .guide-banner { max-width: min(780px, calc(100% - 24px)); text-align: center; }
+.side-hud-compact .energy-list { gap: 4px; margin-top: 7px; }
+.side-hud-compact .energy-meter { padding: 3px 6px; }
+.side-hud-compact .source-heading { margin-top: 7px; }
+.side-hud-compact .source-list { min-height: 0; margin-top: 4px; }
+.battle-utility-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.battle-utility-row .button { font-size: 0.62rem; overflow-wrap: anywhere; }
+.hand-drawer { max-height: min(44dvh, 340px); }
+.hand-drawer .hand-header { flex-wrap: wrap; align-items: center; }
+.hand-drawer .action-card-art { aspect-ratio: auto; height: 92px; }
+.hand-drawer .action-card-img { height: 100%; }
+
+@media (max-width: 980px) {
+  .battle-sidebar-top { align-items: center; padding-bottom: 2px; }
+  .battle-turn-display { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .battle-turn-display .phase-label { display: none; }
+  .battle-turn-display .turn-clock { font-size: 0.64rem; }
+  .side-hud-compact .energy-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .side-hud-compact .energy-name { display: none; }
+  .side-hud-compact .energy-meter { justify-items: center; padding: 2px 1px; }
+  .battle-stage .guide-banner {
+    position: static;
+    width: auto;
+    max-width: none;
+    margin: 6px 6px 0;
+    padding: 7px 9px;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    text-align: left;
+    transform: none;
+  }
+  .battle-stage:has(.guide-banner:not([hidden])) .battle-message { display: none; }
+  .hand-drawer .hand-header { flex-wrap: nowrap; gap: 8px; }
+  .hand-drawer .panel-kicker { display: none; }
+  .hand-drawer .hand-header h2 { white-space: nowrap; }
+  .hand-drawer .hand-header-actions .button { min-height: 42px; padding: 8px 12px; white-space: nowrap; }
+  .hand-drawer .action-card-art { height: 62px; }
+  .battle-history summary { min-height: 30px; }
+}
+
+/* Correções finais dos prints */
+.battle-stage .duel-board canvas {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0;
+  object-fit: contain;
+}
+@media (max-width: 980px) {
+  .battle-utility-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .hand-drawer .hand-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .battle-stage .battlefield-help {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    max-width: calc(100% - 158px);
+    margin: 0;
+    font-size: 0.6rem;
+    text-align: left;
+  }
+  .battle-stage:has(.guide-banner:not([hidden])) .battlefield-help { display: none; }
+}
+.side-hud-compact .source-turn-status { font-size: 0.58rem; }
+@media (max-width: 980px) {
+  .battle-shell:has(.hand-drawer.is-open) .battle-history { display: none; }
+  .battle-stage .guide-banner { padding: 6px 8px; font-size: 0.72rem; }
+}
+@media (max-width: 980px) {
+  .battle-stage .duel-board { order: 1; margin-top: 6px; }
+  .battle-stage .guide-banner { order: 2; }
+  .battle-stage .battle-message { order: 3; }
+  .battle-stage .active-phenomena { order: 4; }
+  .battle-stage .hand-drawer { order: 5; }
+  .hand-drawer .action-card-art { height: 52px; }
+  .hand-drawer .action-card-name { font-size: 0.76rem; }
+}

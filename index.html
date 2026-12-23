@@ -368,107 +368,116 @@
     </dialog>
 
     <section id="game-screen" class="game-screen" hidden>
-      <header class="game-topbar">
-        <div>
-          <p class="panel-kicker">Biomas brasileiros · batalha por turnos</p>
-          <h2>O Círculo da Floresta</h2>
-        </div>
-        <div class="turn-display">
-          <span id="game-state" class="turn-label" aria-live="polite">Preparando a batalha</span>
-          <span id="phase-label" class="phase-label">Cada invocador prepara suas criaturas e fontes de Energia.</span>
-          <div id="creature-actions" class="creature-actions"></div>
-        </div>
-        <div class="topbar-actions">
-          <button id="back-to-menu" class="button button-quiet" type="button">← Menu</button>
-          <button id="toggle-effects" class="button button-quiet" type="button" aria-pressed="false">Efeitos: completos</button>
-          <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
-          <button id="new-game" class="button button-quiet" type="button">Nova batalha</button>
-          <button id="end-turn" class="button button-primary end-turn" type="button">Encerrar turno</button>
-          <span id="turn-clock" class="turn-clock" aria-live="off"></span>
-        </div>
-      </header>
-
-      <section class="battle-hud" aria-label="Estado dos dois lados">
-        <article class="side-hud opponent-hud">
-          <div class="side-hud-heading">
-            <div>
-              <span class="side-label">Rival</span>
-              <h3>Computador</h3>
+      <div class="battle-shell">
+        <aside class="battle-sidebar" aria-label="Painel da batalha">
+          <div class="battle-sidebar-top">
+            <p class="panel-kicker battle-kicker">Bicho Esquisito</p>
+            <h2 class="battle-title">Clareira da Batalha</h2>
+            <div class="turn-display battle-turn-display">
+              <span id="game-state" class="turn-label" aria-live="polite">Preparando a batalha</span>
+              <span id="phase-label" class="phase-label">Cada invocador prepara suas criaturas e fontes de Energia.</span>
+              <span id="turn-clock" class="turn-clock" aria-live="off"></span>
             </div>
-            <strong class="life-total"><span id="computer-life">20</span><small>Equilíbrio</small></strong>
           </div>
-          <div class="side-meta">
-            <span id="computer-deck">Baralho: 0</span>
-            <span>Bichos: <span id="computer-unit-count">0</span></span>
-          </div>
-          <div id="computer-energy" class="energy-list" aria-label="Energia do computador"></div>
-          <div class="source-heading">Fontes de Energia</div>
-          <div id="computer-sources" class="source-list"></div>
-        </article>
 
-        <div id="message-box" class="message-panel" aria-live="polite">
-          A batalha começou. Cada lado joga em turnos.
-        </div>
-
-        <article class="side-hud player-hud">
-          <div class="side-hud-heading">
-            <div>
-              <span class="side-label">Você</span>
-              <h3>Você</h3>
+          <article class="side-hud opponent-hud side-hud-compact">
+            <div class="side-hud-heading">
+              <div>
+                <span class="side-label">Rival</span>
+                <h3>Computador</h3>
+              </div>
+              <strong class="life-total"><span id="computer-life">20</span><small>Equilíbrio</small></strong>
             </div>
-            <strong class="life-total"><span id="player-life">20</span><small>Equilíbrio</small></strong>
-          </div>
-          <div class="side-meta">
-            <span id="player-deck">Baralho: 0</span>
-            <span>Bichos: <span id="player-unit-count">0</span></span>
-          </div>
-          <div id="player-energy" class="energy-list" aria-label="Sua energia"></div>
-          <div class="source-heading">Suas fontes de Energia</div>
-          <div id="player-sources" class="source-list"></div>
-        </article>
-      </section>
+            <div class="side-meta">
+              <span id="computer-deck">Baralho: 0</span>
+              <span>Bichos: <span id="computer-unit-count">0</span></span>
+            </div>
+            <div id="computer-energy" class="energy-list" aria-label="Energia do computador"></div>
+            <div class="source-heading">Fontes</div>
+            <div id="computer-sources" class="source-list"></div>
+          </article>
 
-      <div id="guide-banner" class="guide-banner" aria-live="polite" hidden></div>
-      <section id="scry-panel" class="scry-panel" aria-label="Escolha das Raízes que Escutam" hidden>
-        <h3>🌳 Raízes que Escutam</h3>
-        <p>Olhe o topo do seu baralho e escolha qual carta comprar. As outras voltam para o topo na ordem mostrada.</p>
-        <div id="scry-cards" class="scry-cards"></div>
-      </section>
-      <section id="victory-panel" class="victory-panel" aria-label="Resultado da partida" hidden>
-        <div class="victory-fireflies" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>
-        <h3 id="victory-title">Você venceu!</h3>
-        <p id="victory-subtitle"></p>
-        <dl id="victory-stats" class="victory-stats"></dl>
-        <div class="victory-actions">
-          <button id="victory-rematch" class="button button-primary" type="button">Jogar de novo</button>
-          <button id="victory-menu" class="button button-quiet" type="button">Voltar ao menu</button>
+          <article class="side-hud player-hud side-hud-compact">
+            <div class="side-hud-heading">
+              <div>
+                <span class="side-label">Você</span>
+                <h3>Você</h3>
+              </div>
+              <strong class="life-total"><span id="player-life">20</span><small>Equilíbrio</small></strong>
+            </div>
+            <div class="side-meta">
+              <span id="player-deck">Baralho: 0</span>
+              <span>Bichos: <span id="player-unit-count">0</span></span>
+            </div>
+            <div id="player-energy" class="energy-list" aria-label="Sua energia"></div>
+            <div class="source-heading">Suas fontes</div>
+            <div id="player-sources" class="source-list"></div>
+          </article>
+
+          <div class="battle-commands">
+            <button id="end-turn" class="button button-primary battle-command-btn" type="button">Encerrar turno</button>
+            <button id="toggle-hand" class="button button-quiet battle-command-btn" type="button" aria-expanded="false" aria-controls="hand-drawer">Mão de cartas</button>
+            <button id="swap-opening-hand" class="button button-quiet battle-command-btn" type="button" hidden>Trocar a mão (uma vez)</button>
+            <div id="creature-actions" class="creature-actions battle-creature-actions"></div>
+            <div class="battle-utility-row">
+              <button id="back-to-menu" class="button button-quiet" type="button">← Menu</button>
+              <button id="toggle-effects" class="button button-quiet" type="button" aria-pressed="false">Efeitos: completos</button>
+              <button id="toggle-sound" class="button button-quiet" type="button" aria-pressed="false">Som: ligado</button>
+              <button id="pause-game" class="button button-quiet" type="button">Pausar</button>
+              <button id="new-game" class="button button-quiet" type="button">Nova batalha</button>
+            </div>
+          </div>
+
+          <details class="history-panel battle-history">
+            <summary>Diário <span id="deck-count">Cartas restantes: 0</span></summary>
+            <ol id="game-log" aria-live="polite"></ol>
+          </details>
+        </aside>
+
+        <div class="battle-stage">
+          <div id="message-box" class="message-panel battle-message" aria-live="polite">
+            A batalha começou. Cada lado joga em turnos.
+          </div>
+          <div id="guide-banner" class="guide-banner" aria-live="polite" hidden></div>
+          <section id="scry-panel" class="scry-panel" aria-label="Escolha das Raízes que Escutam" hidden>
+            <h3>🌳 Raízes que Escutam</h3>
+            <p>Olhe o topo do seu baralho e escolha qual carta comprar. As outras voltam para o topo na ordem mostrada.</p>
+            <div id="scry-cards" class="scry-cards"></div>
+          </section>
+          <section id="victory-panel" class="victory-panel" aria-label="Resultado da partida" hidden>
+            <div class="victory-fireflies" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>
+            <h3 id="victory-title">Você venceu!</h3>
+            <p id="victory-subtitle"></p>
+            <dl id="victory-stats" class="victory-stats"></dl>
+            <div class="victory-actions">
+              <button id="victory-rematch" class="button button-primary" type="button">Jogar de novo</button>
+              <button id="victory-menu" class="button button-quiet" type="button">Voltar ao menu</button>
+            </div>
+          </section>
+
+          <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
+            <p class="battlefield-help">Seus bichos desvirados marcham sozinhos pela trilha até o invocador rival. Selecione um seu e clique numa criatura rival para interceptá-la, ou num espaço vazio para ele segurar posição e defender.</p>
+            <button id="hand-tab" class="hand-tab" type="button" aria-controls="hand-drawer" aria-expanded="false">Mão de cartas</button>
+          </section>
+          <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
+
+          <section id="hand-drawer" class="hand-panel hand-drawer" aria-label="Sua mão">
+            <div class="hand-header">
+              <div>
+                <p class="panel-kicker">Ações disponíveis</p>
+                <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
+                <p class="hand-hint">Jogue cartas na sua vez. A mão fecha ao conjurar ou no turno do rival.</p>
+              </div>
+              <div class="hand-header-actions">
+                <button id="close-hand" class="button button-quiet" type="button">Fechar mão</button>
+              </div>
+            </div>
+            <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
+            <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>
+          </section>
         </div>
-      </section>
-
-      <section id="battlefield" class="duel-board" aria-label="Campo de batalha">
-        <p class="battlefield-help">Seus bichos desvirados marcham sozinhos pela trilha até o invocador rival. Selecione um seu e clique numa criatura rival para interceptá-la, ou num espaço vazio para ele segurar posição e defender.</p>
-      </section>
-      <div id="active-phenomena" class="active-phenomena" aria-live="polite" hidden></div>
-
-      <section class="hand-panel">
-        <div class="hand-header">
-          <div>
-            <p class="panel-kicker">Ações disponíveis</p>
-            <h2>Sua mão <span id="hand-count" class="count-badge">0/5</span></h2>
-            <p>Compre uma carta no início do turno; o jogador inicial não compra no primeiro. Se a mão estiver cheia, descarte uma para recebê-la.</p>
-          </div>
-          <p class="hand-tip">Jogue cartas e dê ordens durante sua vez. Quando terminar, toque em <strong>Encerrar turno</strong>. Na primeira partida não há relógio.</p>
-          <button id="swap-opening-hand" class="button button-quiet" type="button" hidden>Trocar a mão (uma vez)</button>
-        </div>
-        <p id="draw-notice" class="draw-notice" aria-live="polite" hidden></p>
-        <div id="player-hand" class="hand-row" aria-label="Cartas na sua mão"></div>
-      </section>
-
-      <details class="history-panel">
-        <summary>Diário da batalha <span id="deck-count">Cartas restantes: 0</span></summary>
-        <ol id="game-log" aria-live="polite"></ol>
-      </details>
-      <p class="fiction-note">Atributos e habilidades são valores fictícios de jogo. Criaturas inspiradas na fauna brasileira.</p>
+      </div>
+      <p class="fiction-note battle-fiction-note">Atributos e habilidades são valores fictícios de jogo. Criaturas inspiradas na fauna brasileira.</p>
     </section>
   </main>
 
@@ -503,6 +512,7 @@
         tocar();
       });
       skip.addEventListener("click", entrar);
+      if (new URLSearchParams(window.location.search).get("screen") === "battle") entrar();
     })();
   </script>
 </body>

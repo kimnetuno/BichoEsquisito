@@ -57,8 +57,12 @@ function showMenuScreen(screen) {
     document.querySelector("#duel-screen"),
     document.querySelector("#deck-builder-screen")]
     .forEach((candidate) => { if (candidate) candidate.hidden = candidate !== screen; });
+  document.body.classList.toggle("in-battle", screen === gameScreen);
   window.scrollTo({ top: 0 });
 }
+
+let lastSoundAt = 0;
+let lastSoundKind = "";
 
 function playFeedbackTone(kind) {
   if (document.body.classList.contains("sound-off")) return;
@@ -67,24 +71,88 @@ function playFeedbackTone(kind) {
   audioContext ||= new AudioContextType();
   if (audioContext.state === "suspended") audioContext.resume();
 
-  const tones = {
-    spark: [660, 0.08],
-    leaves: [520, 0.12],
-    impact: [110, 0.16],
-    spell: [440, 0.12],
-    victory: [784, 0.28],
-    defeat: [196, 0.32]
+  const now = performance.now();
+  if (now - lastSoundAt < 110 && kind === lastSoundKind) return;
+  lastSoundAt = now;
+  lastSoundKind = kind;
+  const ctx = audioContext;
+  const t = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.value = 0.5;
+  master.connect(ctx.destination);
+
+  // Dedilhado de viola: notas curtas e graves, uma de cada vez
+  const pluck = (freq, delay, duration, level = 0.032) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, t + delay);
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(freq * 3, t + delay);
+    gain.gain.setValueAtTime(0.0001, t + delay);
+    gain.gain.linearRampToValueAtTime(level, t + delay + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + delay + duration);
+    osc.connect(filter).connect(gain).connect(master);
+    osc.start(t + delay);
+    osc.stop(t + delay + duration);
   };
-  const [frequency, duration] = tones[kind] || tones.spark;
-  const oscillator = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-  oscillator.type = kind === "impact" || kind === "defeat" ? "triangle" : "sine";
-  oscillator.frequency.value = frequency;
-  gain.gain.setValueAtTime(0.035, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
-  oscillator.connect(gain).connect(audioContext.destination);
-  oscillator.start();
-  oscillator.stop(audioContext.currentTime + duration);
+  // Farfalhar de folhas: ruído filtrado bem baixo
+  const rustle = (duration, level = 0.018) => {
+    const frames = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1800;
+    filter.Q.value = 0.7;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(level, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    noise.connect(filter).connect(gain).connect(master);
+    noise.start(t);
+  };
+  // Baque grave no impacto
+  const thump = (level = 0.045) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(125, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+    gain.gain.setValueAtTime(level, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+    osc.connect(gain).connect(master);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  };
+
+  switch (kind) {
+    case "leaves":
+      rustle(0.22);
+      break;
+    case "impact":
+      thump();
+      break;
+    case "spell":
+      pluck(330, 0, 0.2, 0.024);
+      pluck(440, 0.07, 0.18, 0.02);
+      break;
+    case "victory":
+      pluck(294, 0, 0.32);
+      pluck(392, 0.11, 0.34);
+      pluck(587, 0.22, 0.45);
+      break;
+    case "defeat":
+      pluck(196, 0, 0.4, 0.026);
+      pluck(147, 0.16, 0.45, 0.024);
+      break;
+    default: // "spark" e invocação: dedilhado curto de viola
+      pluck(262, 0, 0.24, 0.026);
+      pluck(392, 0.055, 0.2, 0.018);
+  }
 }
 
 const engine = new GameEngine({
@@ -662,6 +730,7 @@ function render(state) {
   pauseButton.disabled = state.ended;
 
   renderTurnControls(state);
+  syncHandDrawer(state);
   renderGuide(state);
   renderScry(state);
   renderVictory(state);
@@ -806,7 +875,7 @@ function createBattleScene() {
     width: 1120,
     height: 500,
     parent: battlefield,
-    backgroundColor: "#182b20",
+    backgroundColor: "#6f8a5f",
     scale: {
       mode: window.Phaser.Scale.FIT,
       autoCenter: window.Phaser.Scale.CENTER_BOTH
@@ -827,6 +896,9 @@ function startGame(options = null) {
     document.querySelector("#deck-builder-screen")]
     .forEach((screen) => { if (screen) screen.hidden = true; });
   gameScreen.hidden = false;
+  document.body.classList.add("in-battle");
+  handAutoOpenedForTurn = false;
+  setHandDrawer(false);
   const gameOptions = options || {
     playerInvoker: document.querySelector("#player-invoker")?.value || null
   };
@@ -854,7 +926,9 @@ document.querySelector("#back-to-menu").addEventListener("click", () => {
 });
 document.querySelector("#victory-rematch").addEventListener("click", () => startGame(lastGameOptions));
 document.querySelector("#victory-menu").addEventListener("click", () => showMenuScreen(startScreen));
-document.querySelector("#end-turn").addEventListener("click", () => engine.endTurn());
+document.querySelector("#end-turn").addEventListener("click", () => {
+  if (engine.endTurn()) setHandDrawer(false);
+});
 document.querySelector("#scry-cards").addEventListener("click", (event) => {
   const button = event.target.closest("[data-scry-uid]");
   if (button) engine.resolveScry(button.dataset.scryUid);
@@ -949,6 +1023,7 @@ function applyPreferences() {
   if (soundBox) soundBox.checked = preferences.sound;
   if (effectsBox) effectsBox.checked = preferences.reduceEffects;
   if (textBox) textBox.checked = preferences.largeText;
+  try { syncSoundButton(); } catch { /* botão da batalha ainda não montado */ }
 }
 applyPreferences();
 
@@ -1002,6 +1077,7 @@ handElement.addEventListener("click", (event) => {
     engine.discardForDraw(card.dataset.cardUid);
   } else {
     engine.playCard(card.dataset.cardUid);
+    setHandDrawer(false);
   }
 });
 
@@ -1012,6 +1088,94 @@ creatureActions.addEventListener("click", (event) => {
     if (creatureUid) engine.activateRegeneration(creatureUid);
   }
 });
+
+
+// ---------- Tela de batalha: mão em gaveta ----------
+const handDrawer = document.querySelector("#hand-drawer");
+const toggleHandButton = document.querySelector("#toggle-hand");
+const handTab = document.querySelector("#hand-tab");
+const closeHandButton = document.querySelector("#close-hand");
+const battleStage = document.querySelector(".battle-stage");
+let handDrawerOpen = false;
+let handAutoOpenedForTurn = false;
+
+function setHandDrawer(open) {
+  handDrawerOpen = Boolean(open);
+  const count = engine.state?.players?.player?.hand?.length ?? 0;
+  handDrawer?.classList.toggle("is-open", handDrawerOpen);
+  battleStage?.classList.toggle("hand-open", handDrawerOpen);
+  if (toggleHandButton) {
+    toggleHandButton.setAttribute("aria-expanded", String(handDrawerOpen));
+    toggleHandButton.textContent = handDrawerOpen ? "Fechar mão" : `Mão de cartas (${count})`;
+  }
+  if (handTab) {
+    handTab.setAttribute("aria-expanded", String(handDrawerOpen));
+    handTab.textContent = `Mão de cartas (${count})`;
+    handTab.hidden = handDrawerOpen;
+  }
+}
+
+function syncHandDrawer(state) {
+  if (!state || !handDrawer) return;
+  const playerTurn = state.activeSide === "player" && !state.ended && !state.paused;
+  const mustChooseDiscard = state.phase === "discard" && playerTurn && Boolean(state.pendingDrawCard);
+  const canAct = playerTurn && ["main", "second-main"].includes(state.phase)
+    && !state.pendingScry;
+  if (mustChooseDiscard) {
+    setHandDrawer(true);
+    handAutoOpenedForTurn = true;
+  } else if (canAct && !handAutoOpenedForTurn) {
+    setHandDrawer(true);
+    handAutoOpenedForTurn = true;
+  } else if (!playerTurn || state.ended) {
+    handAutoOpenedForTurn = false;
+    if (handDrawerOpen) setHandDrawer(false);
+  }
+  if (!handDrawerOpen) setHandDrawer(false); // atualiza a contagem nos botões
+}
+
+toggleHandButton?.addEventListener("click", () => {
+  handAutoOpenedForTurn = handAutoOpenedForTurn || !handDrawerOpen;
+  setHandDrawer(!handDrawerOpen);
+});
+handTab?.addEventListener("click", () => {
+  handAutoOpenedForTurn = true;
+  setHandDrawer(true);
+});
+closeHandButton?.addEventListener("click", () => setHandDrawer(false));
+
+// Botão de som da batalha, ligado à mesma preferência das Opções
+const soundButton = document.querySelector("#toggle-sound");
+function syncSoundButton() {
+  if (!soundButton) return;
+  const off = document.body.classList.contains("sound-off");
+  soundButton.setAttribute("aria-pressed", String(off));
+  soundButton.textContent = off ? "Som: desligado" : "Som: ligado";
+}
+soundButton?.addEventListener("click", () => {
+  const off = !document.body.classList.contains("sound-off");
+  preferences.sound = !off;
+  storePreference("bicho-sound", off ? "off" : "on");
+  applyPreferences();
+  syncSoundButton();
+  if (!off) playFeedbackTone("spark");
+});
+syncSoundButton();
+
+// Atalho de teste: ?screen=battle abre direto na batalha;
+// &hand=open|closed força a gaveta (prints e conferência).
+(function autoStartFromQuery() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("screen") !== "battle") return;
+  startGame();
+  const wantHand = params.get("hand");
+  if (wantHand === "open" || wantHand === "closed") {
+    window.setTimeout(() => {
+      handAutoOpenedForTurn = true;
+      setHandDrawer(wantHand === "open");
+    }, 900);
+  }
+})();
 
 // ---------- Modo Duelo e montador de baralho ----------
 const duelScreen = document.querySelector("#duel-screen");
