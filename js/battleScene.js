@@ -1,9 +1,13 @@
 const Phaser = window.Phaser;
 
+// Se o Phaser não carregar, o menu e o Duelo precisam continuar vivos:
+// a cena vira uma classe vazia e só a arena fica indisponível.
+const SceneBase = Phaser?.Scene ?? class {};
+
 const FIELD_WIDTH = 1120;
 const FIELD_HEIGHT = 500;
 
-export class BattleScene extends Phaser.Scene {
+export class BattleScene extends SceneBase {
   constructor(engine, onInspectCard = null) {
     super({ key: "forest-battle" });
     this.engine = engine;
