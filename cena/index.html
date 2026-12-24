@@ -117,7 +117,7 @@
 <div class="hud placa" id="hud-rival">Cuca&nbsp; ♥ 20</div>
 <div class="hud" id="hud-jogador">
   <span class="placa" id="hud-vida">Curupira&nbsp; ♥ 20</span>
-  <span class="placa sementes" id="hud-energia" title="Energia">●○○</span>
+  <span class="placa sementes" id="hud-energia" title="Energia">⚡ 0/0</span>
 </div>
 <canvas id="minimapa" width="192" height="120" aria-label="Mapa da clareira"></canvas>
 <button id="botao-som" aria-label="Ativar ou silenciar o som">♪ SOM</button>
@@ -617,7 +617,7 @@ function tutorial(txt){
   tutorialEl.textContent=txt; tutorialEl.classList.remove('some');
 }
 function atualizaEnergia(){
-  document.getElementById('hud-energia').textContent='⚡ '+estado.energia+'/'+(estado.energiaMax||3);
+  document.getElementById('hud-energia').textContent='⚡ '+estado.energia+'/'+estado.energiaMax;
   document.querySelectorAll('#mao .carta').forEach(el=>{
     const custo=Number(el.dataset.custo||0);
     if(custo) el.classList.toggle('sem-energia',estado.energia<custo);
