@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bicho Esquisito — cena v5.15</title>
+<title>Bicho Esquisito — cena v5.16</title>
 <link rel="icon" href="data:,">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -112,7 +112,7 @@
 <div id="mira"><i></i><i></i><i></i><i></i></div>
 <div id="toque-folha">🍃</div>
 
-<div id="tutorial">Toque na Clareira para juntar energia.</div>
+<div id="tutorial">Começas com 0 de energia. Joga a Clareira: uma carta de energia por turno.</div>
 <div class="hud placa" id="hud-turno" style="top:calc(52px + env(safe-area-inset-top));right:12px">Turno 1 · ✝ 0</div>
 <div class="hud placa" id="hud-rival">Cuca&nbsp; ♥ 20</div>
 <div class="hud" id="hud-jogador">
@@ -607,7 +607,7 @@ window.__audio=Som;
 
 /* ---------- estado e interação ---------- */
 const estado={
-  energia:3,energiaMax:3,passo:0,maoAberta:true,conjurando:0,besouro:null,
+  energia:0,energiaMax:0,energiaJogada:false,passo:0,maoAberta:true,conjurando:0,besouro:null,
   particulas:[],poeira:[],pegadas:[],marcador:null,tempo:0,vidaCuca:20,vidaCurupira:20,vagasOcupadas:0,inimigo:null,inimigoT:0,combateT:0,turno:1,turnoT:15,mortos:[],cemiterio:[],ultimoCombateTurno:0,
   locomocao:{inicio:0,duracao:TRAVESSIA,percorrido:0,total:ArcCaminho.total}
 };
@@ -633,12 +633,15 @@ function novaParticula(x,y,cor){
   return {x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-22,vida:0,max:.9+Math.random()*.9,cor,r:1.8+Math.random()*2.8};
 }
 document.getElementById('carta-energia')?.addEventListener('click',e=>{
-  if(estado.passo>0)return;
-  estado.energia=Math.min(3,estado.energia+1);estado.passo=1;
-  e.currentTarget.classList.add('foi');atualizaEnergia();Som.brilho();
-  const p=pontoConjuracao();
-  for(let i=0;i<34;i++) estado.particulas.push(novaParticula(p.x+70,p.y-40,'#e8c96a'));
-  tutorial('Toque no Besouro Hércules.');
+  e.stopPropagation();
+  if(estado.energiaJogada){ tutorial('Só uma carta de energia por turno. Espera o próximo turno.'); return; }
+  estado.energiaJogada=true;
+  estado.energiaMax=Math.min(10,estado.energiaMax+1);
+  estado.energia=estado.energiaMax;
+  estado.passo=1;
+  atualizaEnergia();
+  document.getElementById('carta-energia')?.classList.add('foi');
+  tutorial('Clareira em jogo: energia '+estado.energia+'/'+estado.energiaMax+'. Agora invoca um bicho que caiba.');
 });
 document.getElementById('carta-besouro')?.addEventListener('click',e=>{
   if(estado.besouro||estado.conjurando>0)return;
@@ -1690,7 +1693,7 @@ function quadro(agora){ if(document.hidden){ultimo=agora;requestAnimationFrame(q
     estado.turno++; estado.turnoT=15;
     if(b) b.tapped=false;
     if(estado.inimigo) estado.inimigo.tapped=false;
-    estado.energiaMax=Math.min(10,estado.energiaMax+1); estado.energia=estado.energiaMax; atualizaEnergia(); document.getElementById('hud-turno').textContent='Turno '+estado.turno+' · ✝ '+estado.cemiterio.length; tutorial('Turno '+estado.turno+': destapou e a Clareira gerou energia, agora tens '+estado.energia+'.');
+    estado.energia=estado.energiaMax; estado.energiaJogada=false; document.getElementById('carta-energia')?.classList.remove('foi'); atualizaEnergia(); document.getElementById('hud-turno').textContent='Turno '+estado.turno+' · ✝ '+estado.cemiterio.length; tutorial('Turno '+estado.turno+': energia renovada para '+estado.energia+'. Podes jogar uma carta de energia.');
   }
   if(b&&b.tapped&&estado.tempo>=b.paradoAte&&estado.turnoT>0.1){
     b.tapped=false;tutorial('Virou o turno: o besouro destapou e já pode receber ordem.');
@@ -1827,7 +1830,7 @@ window.__custoTotal=c=>(c.custo.match(/\d+/g)||[]).reduce((a,n)=>a+ +n,0)||1;
       if(estado.besouro||estado.conjurando>0) return;
       const custo=window.__custoTotal(c);
       if(estado.energia<custo){ b.classList.remove('treme'); void b.offsetWidth; b.classList.add('treme');
-        tutorial('Falta energia: '+c.nome+' custa '+custo+', tens '+estado.energia+'. A Clareira gera +1 por turno.'); return; }
+        tutorial('Falta energia: '+c.nome+' custa '+custo+', tens '+estado.energia+'. Joga a Clareira, uma carta de energia por turno.'); return; }
       estado.energia-=custo; atualizaEnergia();
       window.__cartaEscolhida=c; estado.conjurando=1.7; estado.passo=2; Som.conjura();
       tutorial('O Curupira conjura '+c.nome+' ('+c.ataque+'/'+c.defesa+')…');
